@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fmtDay, fmtSeen, fmtTime, t, useLang } from '../i18n'
 import { mediaUrl, sb, setBlock, shrink, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
-import { Avatar, fmtSize, Header, Icon, Ticks, toast } from '../ui'
+import { Avatar, fmtSize, Header, Hi, Icon, Ticks, toast } from '../ui'
 import { chatName } from './ChatList'
 
 const PAGE = 50
@@ -91,7 +91,7 @@ const Chips = ({ all, mine, onTap }: { all: Record<string, string>; mine?: strin
 
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👎']
 
-export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile; chat: ChatRow; chats: ChatRow[]; onOpen: (id: string) => void; onBack: () => void; onInfo: () => void }) => {
+export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Profile; chat: ChatRow; chats: ChatRow[]; at?: string; onOpen: (id: string, at?: string) => void; onBack: () => void; onInfo: () => void }) => {
   useLang()
   const [msgs, setMsgs] = useState<Message[]>([])
   const [members, setMembers] = useState<Member[]>([])
@@ -111,6 +111,10 @@ export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile;
   const [reacts, setReacts] = useState<Record<string, Record<string, string>>>({})
   const asked = useRef(new Set<string>())
   const [fwdMsg, setFwdMsg] = useState<Message | null>(null)
+  // Search in this chat: matches newest first, `hit` is the one shown.
+  const [search, setSearch] = useState<string | null>(null)
+  const [hits, setHits] = useState<string[]>([])
+  const [hit, setHit] = useState(0)
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const chan = useRef<ReturnType<typeof sb.channel> | null>(null)
@@ -389,6 +393,20 @@ export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile;
     el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200)
   }
 
+  // Opened from a search result: go to that message.
+  useEffect(() => { if (at) setWant(at) }, [at])
+  useEffect(() => {
+    const s = (search || '').trim()
+    if (s.length < 2) { setHits([]); return }
+    const id = setTimeout(() => sb.rpc('search_messages', { q: s, c: chat.id }).then(({ data }) => {
+      const ids = ((data as { id: string }[]) || []).map((x) => x.id)
+      setHits(ids); setHit(0)
+      if (ids[0]) jump(ids[0])
+    }), 300)
+    return () => clearTimeout(id)
+  }, [search, chat.id])
+  const go = (i: number) => { if (hits[i]) { setHit(i); jump(hits[i]) } }
+
   // Keep loading older pages until the quoted message is on screen.
   useEffect(() => { if (want && !loading) { if (document.getElementById(`m-${want}`)) jump(want); else if (more) older(); else setWant(null) } }, [msgs, want, loading])
 
@@ -405,7 +423,19 @@ export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile;
           <Avatar name={name} url={chat.is_group ? chat.avatar_url : chat.peer_avatar} id={chat.is_group ? chat.id : chat.peer_id} size={40} group={chat.is_group} />
           <span className="bar-t"><b className="ell">{name}</b><small className="ell">{sub}</small></span>
         </button>
+        <button className="icon" onClick={() => setSearch(search === null ? '' : null)} aria-label={t('searchChat')}><Icon n="search" /></button>
       </Header>
+      {search !== null && (
+        <div className="insearch">
+          <Icon n="search" size={18} />
+          <input autoFocus type="search" value={search} placeholder={t('searchChat')} onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') go(hit + 1 < hits.length ? hit + 1 : 0); if (e.key === 'Escape') setSearch(null) }} />
+          {search.trim().length >= 2 && <small className="muted" dir="ltr">{hits.length ? `${hit + 1}/${hits.length}` : '0'}</small>}
+          <button className="icon" disabled={hit + 1 >= hits.length} onClick={() => go(hit + 1)} aria-label="↑"><Icon n="up" size={20} /></button>
+          <button className="icon" disabled={hit <= 0} onClick={() => go(hit - 1)} aria-label="↓"><Icon n="down" size={20} /></button>
+          <button className="icon" onClick={() => setSearch(null)} aria-label={t('cancel')}><Icon n="close" size={20} /></button>
+        </div>
+      )}
 
       <div className="msgs" ref={scroller} onScroll={onScroll}>
         {loading && <div className={`spin${msgs.length ? " top" : ""}`} />}
@@ -441,7 +471,7 @@ export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile;
                     <>
                       {(m.kind === 'image' || m.kind === 'file') && <Media m={m} onOpen={setViewer} />}
                       {m.kind === 'voice' && <Voice m={m} />}
-                      {m.kind !== 'file' && m.kind !== 'voice' && m.body && <p dir="auto"><Linked s={m.body} /></p>}
+                      {m.kind !== 'file' && m.kind !== 'voice' && m.body && <p dir="auto">{search && search.trim().length >= 2 ? <Hi s={m.body} q={search} /> : <Linked s={m.body} />}</p>}
                     </>
                   )}
                   {!m.deleted && reacts[m.id] && <Chips mine={reacts[m.id][me.id]} all={reacts[m.id]} onTap={(e) => react(m, e)} />}

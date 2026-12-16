@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fmtShort, t, useLang } from '../i18n'
 import { enablePush, pushState } from '../push'
 import { sb, type ChatRow, type Profile } from '../sb'
-import { Avatar, Icon, Ticks } from '../ui'
+import { around, Avatar, Hi, Icon, Ticks } from '../ui'
+
+type Found = { id: string; chat_id: string; sender_id: string | null; kind: string; body: string; media_name: string | null; created_at: string }
 
 export const chatName = (c: ChatRow) => (c.is_group ? c.title || '' : c.peer_name || (c.peer_phone ? `+${c.peer_phone}` : '…'))
 
@@ -43,7 +45,7 @@ const preview = (c: ChatRow, me: string) => {
 
 export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings }: {
   me: Profile; chats: ChatRow[] | null; active: string | null
-  onOpen: (id: string) => void; onNew: () => void; onGroup: () => void; onSettings: () => void
+  onOpen: (id: string, at?: string) => void; onNew: () => void; onGroup: () => void; onSettings: () => void
 }) => {
   useLang()
   const [q, setQ] = useState('')
@@ -55,6 +57,15 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
   })
   const later = () => { setAsk(false); try { localStorage.setItem('nuronchat:pushAsk', '1') } catch { /* storage off */ } }
   const ios = ask && pushState() === 'ios'
+  // Messages matching the search box, across all my chats.
+  const [found, setFound] = useState<Found[]>([])
+  useEffect(() => {
+    const s = q.trim()
+    if (s.length < 2) { setFound([]); return }
+    const id = setTimeout(() => sb.rpc('search_messages', { q: s }).then(({ data }) => setFound((data as Found[]) || [])), 300)
+    return () => clearTimeout(id)
+  }, [q])
+  const byChat = new Map((chats || []).map((c) => [c.id, c]))
   const list = (chats || []).filter((c) => !q || chatName(c).toLowerCase().includes(q.toLowerCase()) || (c.peer_phone || '').includes(q.replace(/\D/g, '') || '¤'))
   return (
     <section className="list">
@@ -108,6 +119,22 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
             </button>
           )
         })}
+        {found.length > 0 && <h4 className="sec">{t('messagesFound')}</h4>}
+        {found.map((m) => {
+          const c = byChat.get(m.chat_id)
+          if (!c) return null
+          const text = m.kind === 'file' && !m.body ? m.media_name || '' : m.body
+          return (
+            <button key={m.id} className="chat" onClick={() => onOpen(m.chat_id, m.id)}>
+              <Avatar name={chatName(c)} url={c.is_group ? c.avatar_url : c.peer_avatar} id={c.is_group ? c.id : c.peer_id} group={c.is_group} />
+              <div className="chat-m">
+                <div className="row between"><b className="ell">{chatName(c)}</b><small>{fmtShort(new Date(m.created_at))}</small></div>
+                <span className="ell muted" dir="auto">{m.sender_id === me.id ? `${t('you')}: ` : ''}<Hi s={around(text, q)} q={q} /></span>
+              </div>
+            </button>
+          )
+        })}
+        {q.trim().length >= 2 && !list.length && !found.length && <p className="muted center pad">{t('nothingFound')}</p>}
       </div>
       {menu && <div className="scrim clear" onClick={() => setMenu(false)} />}
       <div className={`fab-wrap${menu ? ' open' : ''}`}>

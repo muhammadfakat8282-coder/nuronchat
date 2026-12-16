@@ -8,7 +8,7 @@ import { ChatList, useChats } from './screens/ChatList'
 import { Info, NewChat, NewGroup, Settings } from './screens/People'
 import { Icon, Logo, Toasts } from './ui'
 
-type View = { k: 'none' } | { k: 'chat'; id: string } | { k: 'info'; id: string } | { k: 'new' } | { k: 'group' } | { k: 'settings' }
+type View = { k: 'none' } | { k: 'chat'; id: string; at?: string } | { k: 'info'; id: string } | { k: 'new' } | { k: 'group' } | { k: 'settings' }
 
 const Main = ({ me }: { me: Profile }) => {
   useLang()
@@ -36,9 +36,9 @@ const Main = ({ me }: { me: Profile }) => {
     return () => removeEventListener('popstate', pop)
   }, [])
 
-  const open = async (id: string) => {
+  const open = async (id: string, at?: string) => {
     if (!chats?.some((c) => c.id === id)) await reload()
-    go({ k: 'chat', id })
+    go({ k: 'chat', id, at })
   }
 
   // Tapping a notification opens its chat.
@@ -59,7 +59,7 @@ const Main = ({ me }: { me: Profile }) => {
       <p>{t('pickChat')}</p>
     </div>
   )
-  if (view.k === 'chat' && chat) pane = <Chat key={chat.id} me={me} chat={chat} chats={chats || []} onOpen={open} onBack={back} onInfo={() => setView({ k: 'info', id: chat.id })} />
+  if (view.k === 'chat' && chat) pane = <Chat key={chat.id} me={me} chat={chat} chats={chats || []} at={view.at} onOpen={open} onBack={back} onInfo={() => setView({ k: 'info', id: chat.id })} />
   if (view.k === 'info' && chat) pane = <Info key={chat.id} me={me} chat={chat} chats={chats || []} onBack={() => setView({ k: 'chat', id: chat.id })} onLeft={() => { reload(); back() }} onMessage={() => setView({ k: 'chat', id: chat.id })} />
   if (view.k === 'new') pane = <NewChat chats={chats || []} onBack={back} onOpen={(id) => { reload().then(() => setView({ k: 'chat', id })) }} />
   if (view.k === 'group') pane = <NewGroup chats={chats || []} onBack={back} onOpen={(id) => { reload().then(() => setView({ k: 'chat', id })) }} />

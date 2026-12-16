@@ -270,3 +270,11 @@ button.item:disabled { opacity: .6 }
 .pick-l .person { width: 100%; text-align: start; border-radius: 12px; padding: 6px 8px }
 .pick-l .person:hover { background: var(--card) }
 .blocked { justify-content: center; gap: 12px; min-height: 44px; flex-wrap: wrap; text-align: center }
+
+/* Search */
+mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px }
+.sec { margin: 14px 16px 4px; font-size: 13px; color: var(--mut); font-weight: 600 }
+.insearch { display: flex; align-items: center; gap: 4px; padding: 4px 8px 4px 14px; background: var(--side); border-bottom: 1px solid var(--line); color: var(--mut); flex: none }
+.insearch input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 16px; padding: 8px 4px; color: var(--ink) }
+.insearch .icon:disabled { opacity: .35 }
+.center.pad { padding: 24px }

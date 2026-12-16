@@ -24,6 +24,7 @@ const P = {
   globe: 'M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18',
   check: 'M5 12.5l4.5 4.5L19 7',
   down: 'M6 9l6 6 6-6',
+  up: 'M6 15l6-6 6 6',
   fwd: 'M14 6l6 6-6 6M20 12H10a6 6 0 00-6 6',
   mic: 'M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM5.5 11.5a6.5 6.5 0 0013 0M12 18v3',
   play: 'M8 5.5v13l10.5-6.5z',
@@ -105,3 +106,24 @@ export const Logo = ({ size = 56 }: { size?: number }) => (
 )
 
 export const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`)
+
+/** Text with every match of `q` marked (case-insensitive). */
+export const Hi = ({ s, q }: { s: string; q: string }) => {
+  const n = q.trim().toLowerCase()
+  if (!n) return <>{s}</>
+  const out: ReactNode[] = []
+  const low = s.toLowerCase()
+  let i = 0
+  for (let j = low.indexOf(n); j >= 0; j = low.indexOf(n, i)) {
+    out.push(s.slice(i, j), <mark key={j}>{s.slice(j, j + n.length)}</mark>)
+    i = j + n.length
+  }
+  out.push(s.slice(i))
+  return <>{out}</>
+}
+
+/** A short piece of `s` around the first match, so the match is visible in one line. */
+export const around = (s: string, q: string) => {
+  const j = s.toLowerCase().indexOf(q.trim().toLowerCase())
+  return j > 24 ? '…' + s.slice(j - 18) : s
+}
