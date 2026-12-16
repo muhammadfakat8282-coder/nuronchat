@@ -249,6 +249,15 @@ $$;
 revoke execute on function public.find_user, public.open_direct, public.create_group,
   public.add_members, public.my_chats from anon;
 
+-- The Data API only reaches what is granted (new projects grant nothing by default). RLS still applies.
+grant usage on schema public to authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, update on public.chats to authenticated;
+grant select, update, delete on public.chat_members to authenticated;
+grant select, insert, update on public.messages to authenticated;
+grant execute on function public.find_user, public.open_direct, public.create_group,
+  public.add_members, public.my_chats to authenticated;
+
 -- Live updates ---------------------------------------------------------------
 alter publication supabase_realtime add table public.messages, public.chat_members, public.chats;
 
