@@ -32,7 +32,7 @@ const Media = ({ m, onOpen }: { m: Message; onOpen: (src: string) => void }) => 
 const fmtDur = (sec: number) => { const n = Math.max(0, Math.round(sec)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` }
 
 /** What a message is, in one short line (quotes, reply bar). */
-const snippet = (m: Message) => (m.deleted ? t('deleted') : m.kind === 'image' ? t('photo') : m.kind === 'voice' ? `🎤 ${t('voice')}` : m.kind === 'file' ? m.media_name || t('file') : m.body)
+const snippet = (m: Message) => (m.deleted ? t('deleted') : m.kind === 'image' ? t('photo') : m.kind === 'video' ? `🎬 ${t('video')}` : m.kind === 'voice' ? `🎤 ${t('voice')}` : m.kind === 'file' ? m.media_name || t('file') : m.body)
 
 // Only one voice message plays at a time.
 let playing: HTMLAudioElement | null = null
@@ -64,6 +64,41 @@ const Voice = ({ m }: { m: Message }) => {
       {src && <audio ref={a} src={src} preload="metadata" onPlay={() => setOn(true)} onPause={() => setOn(false)}
         onEnded={() => { setOn(false); setPos(0) }} onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)} />}
     </div>
+  )
+}
+
+/** A preview picture (a frame near the start, at most 640 px) and the length of a video file. */
+const videoInfo = (f: Blob) => new Promise<{ thumb: Blob | null; dur: number }>((res) => {
+  const v = document.createElement('video')
+  const url = URL.createObjectURL(f)
+  let done = false
+  const end = (thumb: Blob | null) => {
+    if (done) return
+    done = true; URL.revokeObjectURL(url)
+    res({ thumb, dur: Number.isFinite(v.duration) ? v.duration : 0 })
+  }
+  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url
+  v.onloadedmetadata = () => { v.currentTime = Math.min(0.5, (v.duration || 1) / 3) }
+  v.onseeked = () => {
+    const k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight, 1))
+    const c = document.createElement('canvas')
+    c.width = Math.round(v.videoWidth * k) || 320; c.height = Math.round(v.videoHeight * k) || 180
+    try { c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height); c.toBlob((b) => end(b), 'image/jpeg', 0.8) } catch { end(null) }
+  }
+  v.onerror = () => end(null)
+  setTimeout(() => end(null), 8000)
+})
+
+const Video = ({ m, onPlay }: { m: Message; onPlay: (src: string) => void }) => {
+  const [poster, setPoster] = useState(m.localThumb || '')
+  useEffect(() => { if (!m.localThumb && m.thumb) mediaUrl(m.thumb).then(setPoster).catch(() => {}) }, [m.thumb, m.localThumb])
+  const play = async () => { try { onPlay(m.localUrl || (await mediaUrl(m.media_path!))) } catch { toast(t('error')) } }
+  return (
+    <button className="img vid" onClick={play} aria-label={t('video')}>
+      {poster ? <img src={poster} alt="" loading="lazy" /> : <span className="img-ph" />}
+      <span className="vbig"><Icon n="play" size={28} /></span>
+      {!!m.duration && <small className="vdur">{fmtDur(m.duration)}</small>}
+    </button>
   )
 }
 
@@ -103,6 +138,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const [menu, setMenu] = useState<{ m: Message; x: number; y: number } | null>(null)
   const [typers, setTypers] = useState<Record<string, number>>({})
   const [viewer, setViewer] = useState('')
+  const [movie, setMovie] = useState('')
   const [atBottom, setAtBottom] = useState(true)
   // Messages quoted by replies but not loaded yet, and a message we are scrolling back to.
   const [refs, setRefs] = useState<Map<string, Message>>(new Map())
@@ -244,10 +280,15 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
       const { error } = await sb.storage.from('media').copy(m.media_path, media_path)
       if (error) return toast(t('error'))
     }
+    let thumb: string | null = null
+    if (m.thumb) {
+      thumb = `${to}/${id}.thumb.jpg`
+      if ((await sb.storage.from('media').copy(m.thumb, thumb)).error) thumb = null
+    }
     const fwd = m.fwd || (m.sender_id === me.id ? me.name : byId.get(m.sender_id || '')?.name) || null
     const { error } = await sb.from('messages').insert({
       id, chat_id: to, sender_id: me.id, kind: m.kind, body: m.body, media_path, media_name: m.media_name, media_size: m.media_size,
-      duration: m.duration ?? null, fwd,
+      duration: m.duration ?? null, fwd, thumb,
     })
     if (error) return toast(t('error'))
     toast(t('forwarded'))
@@ -265,7 +306,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const insert = async (m: Message) => {
     stick.current = true
     setMsgs((xs) => [...xs, m])
-    const { pending: _p, failed: _f, localUrl: _l, ...row } = m
+    const { pending: _p, failed: _f, localUrl: _l, localThumb: _t, ...row } = m
     const { error } = await sb.from('messages').insert(row)
     setMsgs((xs) => xs.map((x) => (x.id === m.id ? { ...x, pending: false, failed: !!error } : x)))
   }
@@ -291,7 +332,8 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
 
   const attach = async (files: FileList | null) => {
     for (const f of Array.from(files || [])) {
-      if (f.size > 25 * 1048576) { toast(t('tooBig')); continue }
+      if (f.size > 50 * 1048576) { toast(t('tooBig')); continue }
+      if (/^video\//.test(f.type)) { await sendVideo(f); continue }
       const isImg = /^image\/(jpeg|png|webp|gif|heic|heif)$/.test(f.type)
       let blob: Blob = f
       if (isImg && f.type !== 'image/gif') blob = await shrink(f, 1600).catch(() => f)
@@ -308,6 +350,27 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
       setMsgs((xs) => xs.filter((x) => x.id !== id))
       await insert(m)
     }
+  }
+
+  const sendVideo = async (f: File) => {
+    const id = uuid()
+    const ext = (f.name.split('.').pop() || 'mp4').replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase()
+    const path = `${chat.id}/${id}.${ext}`
+    const { thumb, dur } = await videoInfo(f)
+    const thumbPath = thumb ? `${chat.id}/${id}.thumb.jpg` : null
+    const m: Message = {
+      ...base(), id, kind: 'video', body: text.trim(), media_path: path, media_name: f.name, media_size: f.size,
+      duration: dur > 0 ? Math.min(600, Math.round(dur * 10) / 10) : null, thumb: thumbPath,
+      localUrl: URL.createObjectURL(f), localThumb: thumb ? URL.createObjectURL(thumb) : undefined,
+    }
+    setText(''); setReply(null)
+    stick.current = true
+    setMsgs((xs) => [...xs, m])
+    const fail = () => setMsgs((xs) => xs.map((x) => (x.id === id ? { ...x, pending: false, failed: true } : x)))
+    if (thumb && thumbPath && (await sb.storage.from('media').upload(thumbPath, thumb, { contentType: 'image/jpeg' })).error) return fail()
+    if ((await sb.storage.from('media').upload(path, f, { contentType: f.type || 'video/mp4' })).error) return fail()
+    setMsgs((xs) => xs.filter((x) => x.id !== id))
+    await insert(m)
   }
 
   // Voice: tap the mic to record, then send or throw away. Stops by itself at 5 minutes.
@@ -458,7 +521,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                 onPointerDown={(e) => { if (e.pointerType !== 'mouse') { const { clientX: x, clientY: y } = e; press.current = window.setTimeout(() => openMenu(m, x, y), 450) } }}
                 onPointerUp={() => clearTimeout(press.current)} onPointerMove={() => clearTimeout(press.current)} onPointerCancel={() => clearTimeout(press.current)}>
                 {chat.is_group && !mine && (first ? <Avatar name={who(m.sender_id)} url={byId.get(m.sender_id || '')?.avatar_url} id={m.sender_id} size={32} /> : <span className="av-sp" />)}
-                <div className={`bub${m.kind === 'image' && !m.deleted ? ' pic' : ''}${m.deleted ? ' gone' : ''}`}>
+                <div className={`bub${(m.kind === 'image' || m.kind === 'video') && !m.deleted ? ' pic' : ''}${m.deleted ? ' gone' : ''}`}>
                   {chat.is_group && !mine && first && <b className="from">{who(m.sender_id)}</b>}
                   {m.fwd && !m.deleted && <small className="fwd"><Icon n="fwd" size={14} /> {t('fwdFrom', { n: m.fwd })}</small>}
                   {r && !m.deleted && (
@@ -471,6 +534,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                     <>
                       {(m.kind === 'image' || m.kind === 'file') && <Media m={m} onOpen={setViewer} />}
                       {m.kind === 'voice' && <Voice m={m} />}
+                      {m.kind === 'video' && <Video m={m} onPlay={setMovie} />}
                       {m.kind !== 'file' && m.kind !== 'voice' && m.body && <p dir="auto">{search && search.trim().length >= 2 ? <Hi s={m.body} q={search} /> : <Linked s={m.body} />}</p>}
                     </>
                   )}
@@ -563,6 +627,13 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
             </div>
             <div className="row end"><button className="btn ghost" onClick={() => setFwdMsg(null)}>{t('cancel')}</button></div>
           </div>
+        </div>
+      )}
+
+      {movie && (
+        <div className="viewer" onClick={() => setMovie('')}>
+          <video src={movie} controls autoPlay playsInline onClick={(e) => e.stopPropagation()} />
+          <button className="icon" aria-label={t('cancel')}><Icon n="close" /></button>
         </div>
       )}
 
