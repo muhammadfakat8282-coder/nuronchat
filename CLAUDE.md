@@ -20,11 +20,13 @@ Done (session 2): migrations 0001 and 0002 applied to the project (tables, RLS, 
 0002 locks function access). DB logic tested with fake users in a rolled-back transaction: direct chat, message,
 edit, chat list, group all work. `.env.production` committed with the publishable key.
 
+Done (session 2, later): owner enabled phone auth with test numbers 992900000001 / 992900000002 (code 123456)
+and set the Site URL. Browser test on the live site passed: sign-in, profile, direct chat both ways, read ticks,
+online status, photo arriving live, group creation. Test users "Ali" and "Reza" and their chats are left in the DB.
+Supabase host is allowed in the Default cloud environment.
+
 Next:
-1. Owner must do in the dashboard (the connector gets 403 on auth config): Authentication → Sign In / Providers →
-   Phone: enable; add test numbers with fixed codes, e.g. `992900000001=123456, 992900000002=123456`
-   (an SMS provider may still be required by the form: any placeholder works for test numbers).
-   Authentication → URL Configuration: Site URL = https://muhammadfakat8282-coder.github.io/nuronchat/
-2. Test end to end in the browser with the two test numbers (sign in, profile, direct chat, group, photo, read ticks).
-3. Then: push notifications (reuse Lingobars' push-sw.js and bars-push function), custom domain, PWABuilder Android package
+1. Push notifications (reuse Lingobars' push-sw.js and bars-push function).
+2. Real SMS provider before public launch (Twilio etc.; owner enters keys in the dashboard, never in chat).
+3. Custom domain, PWABuilder Android package
    (package com.nuronchat.app; put its SHA-256 fingerprints in public/.well-known/assetlinks.json).
