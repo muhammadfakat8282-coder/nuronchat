@@ -23,7 +23,6 @@ export default defineConfig({
         orientation: 'portrait',
         categories: ['social', 'communication'],
         lang: 'en',
-        dir: 'auto',
         screenshots: [
           { src: 'shots/list.png', sizes: '390x844', type: 'image/png', form_factor: 'narrow', label: 'Chats' },
           { src: 'shots/chat.png', sizes: '390x844', type: 'image/png', form_factor: 'narrow', label: 'A conversation' },
