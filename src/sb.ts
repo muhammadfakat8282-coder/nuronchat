@@ -115,3 +115,19 @@ export const shrink = (file: Blob, max: number, q = 0.85): Promise<Blob> =>
     img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('decode')) }
     img.src = u
   })
+
+// People I blocked, shared by every screen.
+let blocked = new Set<string>()
+const blockSubs = new Set<() => void>()
+const tell = () => blockSubs.forEach((f) => f())
+export const loadBlocks = async () => {
+  const { data } = await sb.from('blocks').select('blocked')
+  blocked = new Set((data || []).map((x) => x.blocked as string)); tell()
+}
+export const useBlocked = (id?: string | null) =>
+  useSyncExternalStore((f) => (blockSubs.add(f), () => blockSubs.delete(f)), () => !!id && blocked.has(id))
+export const setBlock = async (id: string, on: boolean) => {
+  const { error } = on ? await sb.from('blocks').insert({ blocked: id }) : await sb.from('blocks').delete().eq('blocked', id)
+  if (error && error.code !== '23505') throw error
+  blocked = new Set(blocked); if (on) blocked.add(id); else blocked.delete(id); tell()
+}

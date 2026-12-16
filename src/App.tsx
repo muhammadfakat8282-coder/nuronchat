@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { t, useLang } from './i18n'
 import { onPushOpen, refreshPush } from './push'
-import { startPresence, useAuth, type Profile } from './sb'
+import { loadBlocks, startPresence, useAuth, type Profile } from './sb'
 import { Login, Setup } from './screens/Auth'
 import { Chat } from './screens/Chat'
 import { ChatList, useChats } from './screens/ChatList'
@@ -17,6 +17,7 @@ const Main = ({ me }: { me: Profile }) => {
   const [net, setNet] = useState(navigator.onLine)
 
   useEffect(() => startPresence(me.id), [me.id])
+  useEffect(() => { loadBlocks() }, [me.id])
   useEffect(() => {
     const on = () => setNet(true), off = () => setNet(false)
     addEventListener('online', on); addEventListener('offline', off)

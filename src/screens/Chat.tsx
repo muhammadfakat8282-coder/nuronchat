@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fmtDay, fmtSeen, fmtTime, t, useLang } from '../i18n'
-import { mediaUrl, sb, shrink, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
+import { mediaUrl, sb, setBlock, shrink, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
 import { Avatar, fmtSize, Header, Icon, Ticks, toast } from '../ui'
 import { chatName } from './ChatList'
 
@@ -124,6 +124,7 @@ export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile;
   const byId = useMemo(() => new Map(members.map((m) => [m.user_id, m.profiles])), [members])
   const peer = chat.is_group ? null : members.find((m) => m.user_id !== me.id)
   const peerOnline = useOnline(peer?.user_id)
+  const iBlocked = useBlocked(chat.is_group ? null : chat.peer_id)
   const name = chatName(chat)
 
   // Load members and the latest page, then follow changes live.
@@ -353,7 +354,7 @@ export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile;
   // Header subtitle.
   const typingNames = Object.keys(typers).filter((id) => id !== me.id)
   let sub: ReactNode = ''
-  if (typingNames.length) sub = <span className="acc">{chat.is_group ? t('isTyping', { n: byId.get(typingNames[0])?.name || '…' }) : t('typing')}</span>
+  if (typingNames.length && !iBlocked) sub = <span className="acc">{chat.is_group ? t('isTyping', { n: byId.get(typingNames[0])?.name || '…' }) : t('typing')}</span>
   else if (chat.is_group) sub = members.length ? t('members', { n: members.length }) : ''
   else if (peerOnline) sub = <span className="acc">{t('online')}</span>
   else if (peer) sub = fmtSeen(new Date(peer.profiles.last_seen))
@@ -459,7 +460,12 @@ export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile;
             <button className="icon" onClick={() => { setReply(null); if (editing) { setEditing(null); setText('') } }} aria-label={t('cancel')}><Icon n="close" size={18} /></button>
           </div>
         )}
-        {rec !== null ? (
+        {iBlocked ? (
+          <div className="row blocked">
+            <span className="muted">{t('youBlocked')}</span>
+            <button className="btn ghost" onClick={() => chat.peer_id && setBlock(chat.peer_id, false).catch(() => toast(t('error')))}>{t('unblock')}</button>
+          </div>
+        ) : rec !== null ? (
           <div className="row rec">
             <button className="icon danger" onClick={() => stopRec(false)} aria-label={t('cancel')}><Icon n="trash" /></button>
             <span className="rec-dot" />

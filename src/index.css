@@ -269,3 +269,4 @@ button.item:disabled { opacity: .6 }
 .pick-l { max-height: 55vh; overflow-y: auto; margin: 0 -8px 8px; display: grid }
 .pick-l .person { width: 100%; text-align: start; border-radius: 12px; padding: 6px 8px }
 .pick-l .person:hover { background: var(--card) }
+.blocked { justify-content: center; gap: 12px; min-height: 44px; flex-wrap: wrap; text-align: center }

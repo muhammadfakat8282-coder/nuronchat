@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { COUNTRIES, flag, guessCountry, type Country } from '../countries'
 import { fmtSeen, LANGS, setLang, t, useLang } from '../i18n'
 import { disablePush, enablePush, pushState, refreshPush, type PushState } from '../push'
-import { sb, shrink, uploadAvatar, useOnline, type ChatRow, type Member, type Profile } from '../sb'
+import { sb, setBlock, shrink, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Profile } from '../sb'
 import { Avatar, Confirm, Header, Icon, toast } from '../ui'
 import { ProfileForm } from './Auth'
 import { chatName } from './ChatList'
@@ -123,6 +123,9 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage }: { me: Profi
   const admin = chat.is_group && (mine?.role === 'owner' || mine?.role === 'admin')
   const peer = chat.is_group ? null : members.find((m) => m.user_id !== me.id)?.profiles
   const peerOn = useOnline(peer?.id)
+  const isBlocked = useBlocked(peer?.id)
+  const [askBlock, setAskBlock] = useState(false)
+  const block = (on: boolean) => peer && setBlock(peer.id, on).catch(() => toast(t('error')))
 
   const mute = async () => {
     setMuted(!muted)
@@ -189,6 +192,14 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage }: { me: Profi
             ))}
           </div>
         )}
+        {peer && (
+          <div className="card">
+            <button className="item danger" onClick={() => (isBlocked ? block(false) : setAskBlock(true))}>
+              <Icon n={isBlocked ? 'check' : 'close'} /> {isBlocked ? t('unblock') : t('block')}
+            </button>
+          </div>
+        )}
+        {askBlock && peer && <Confirm text={t('blockConfirm', { n: peer.name || '+' + peer.phone })} ok={t('block')} onOk={() => block(true)} onClose={() => setAskBlock(false)} />}
         {chat.is_group && <div className="card"><button className="item danger" onClick={() => setAsk(true)}><Icon n="logout" /> {t('leaveGroup')}</button></div>}
       </div>
       {ask && <Confirm text={t('leaveConfirm')} ok={t('leaveGroup')} onOk={leave} onClose={() => setAsk(false)} />}
