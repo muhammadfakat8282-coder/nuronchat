@@ -42,6 +42,9 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
   const [typers, setTypers] = useState<Record<string, number>>({})
   const [viewer, setViewer] = useState('')
   const [atBottom, setAtBottom] = useState(true)
+  // Messages quoted by replies but not loaded yet, and a message we are scrolling back to.
+  const [refs, setRefs] = useState<Map<string, Message>>(new Map())
+  const [want, setWant] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const chan = useRef<ReturnType<typeof sb.channel> | null>(null)
@@ -57,7 +60,7 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
   // Load members and the latest page, then follow changes live.
   useEffect(() => {
     let live = true
-    setMsgs([]); setMore(true); setLoading(true); setReply(null); setEditing(null); setTypers({}); stick.current = true
+    setMsgs([]); setRefs(new Map()); setWant(null); setMore(true); setLoading(true); setReply(null); setEditing(null); setTypers({}); stick.current = true
     const loadMembers = () => sb.from('chat_members').select('user_id, role, last_read_at, profiles(*)').eq('chat_id', chat.id)
       .then(({ data }) => { if (live && data) setMembers(data as unknown as Member[]) })
     loadMembers()
@@ -121,7 +124,7 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
     if (el.scrollTop < 200 && more && !loading) older()
   }
   const older = async () => {
-    if (!msgs.length) return
+    if (!msgs.length || loading) return
     setLoading(true)
     const { data } = await sb.from('messages').select('*').eq('chat_id', chat.id).lt('created_at', msgs[0].created_at)
       .order('created_at', { ascending: false }).limit(PAGE)
@@ -201,14 +204,29 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
   else if (peer) sub = fmtSeen(new Date(peer.profiles.last_seen))
 
   const othersRead = (at: string) => members.some((m) => m.user_id !== me.id && m.last_read_at >= at)
-  const find = (id: string | null) => (id ? msgs.find((x) => x.id === id) : undefined)
+  const find = (id: string | null) => (id ? msgs.find((x) => x.id === id) || refs.get(id) : undefined)
+  // Fetch quoted messages that are older than what is loaded.
+  useEffect(() => {
+    const have = new Set(msgs.map((x) => x.id))
+    const miss = [...new Set(msgs.map((x) => x.reply_to).filter((id): id is string => !!id && !have.has(id) && !refs.has(id)))]
+    if (!miss.length) return
+    let live = true
+    sb.from('messages').select('*').in('id', miss).then(({ data }) => {
+      if (live && data) setRefs((r) => { const n = new Map(r); for (const x of data as Message[]) n.set(x.id, x); return n })
+    })
+    return () => { live = false }
+  }, [msgs, refs])
   const who = (id: string | null) => (id === me.id ? t('you') : byId.get(id || '')?.name || '…')
   const jump = (id: string) => {
     const el = document.getElementById(`m-${id}`)
-    if (!el) return
+    if (!el) { if (more) { setWant(id); older() } return }
+    setWant(null)
     el.scrollIntoView({ block: 'center', behavior: 'smooth' })
     el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200)
   }
+
+  // Keep loading older pages until the quoted message is on screen.
+  useEffect(() => { if (want && !loading) { if (document.getElementById(`m-${want}`)) jump(want); else if (more) older(); else setWant(null) } }, [msgs, want, loading])
 
   const grow = (el: HTMLTextAreaElement) => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 160) + 'px' }
   useEffect(() => { if (!text && input.current) input.current.style.height = '' }, [text])
@@ -226,7 +244,7 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
       </Header>
 
       <div className="msgs" ref={scroller} onScroll={onScroll}>
-        {loading && !msgs.length && <div className="spin" />}
+        {loading && <div className={`spin${msgs.length ? " top" : ""}`} />}
         {msgs.map((m, i) => {
           const prev = msgs[i - 1]
           const d = new Date(m.created_at)

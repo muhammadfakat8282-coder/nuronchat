@@ -176,6 +176,7 @@ h3 { font-size: 14px; color: var(--acc); margin: 22px 4px 8px; font-weight: 600 
 .fileb .fi { width: 44px; height: 44px; border-radius: 50%; background: var(--acc); color: var(--acc-ink); display: grid; place-items: center; flex: none }
 .fileb span:last-child { display: grid } .fileb small { color: var(--mut); font-size: 12.5px }
 .spin { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--acc); border-radius: 50%; margin: auto; animation: spin .8s linear infinite }
+.spin.top { position: sticky; top: 8px; margin: 8px auto -36px; z-index: 1; flex: none; background: var(--bg, transparent); border-radius: 50% }
 @keyframes spin { to { transform: rotate(1turn) } }
 .down { position: absolute; inset-inline-end: 16px; bottom: 84px; width: 44px; height: 44px; border-radius: 50%; background: var(--side); box-shadow: 0 2px 10px #0003; display: grid; place-items: center; color: var(--mut) }
 
