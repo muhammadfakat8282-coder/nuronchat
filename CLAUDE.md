@@ -25,8 +25,15 @@ and set the Site URL. Browser test on the live site passed: sign-in, profile, di
 online status, photo arriving live, group creation. Test users "Ali" and "Reza" and their chats are left in the DB.
 Supabase host is allowed in the Default cloud environment.
 
+Done (session 2, push): Web Push. Migration 0003 (push_subs, app_keys with VAPID pair + trigger secret, trigger
+messages_push -> pg_net -> Edge Function `push`, verify_jwt off, guarded by x-hook). Source in supabase/functions/push.
+Client: src/push.ts, public/push-sw.js (workbox importScripts), Settings toggle, chat-list banner, tap opens chat (?chat=).
+Tested: trigger -> function -> encrypted send (fake endpoint), encryption decrypts with http_ece. Not yet tested on a
+real phone (headless Chromium has no push). iPhone needs Add to Home Screen first.
+Note: new projects grant nothing to service_role either; 0003 grants what the function reads.
+
 Next:
-1. Push notifications (reuse Lingobars' push-sw.js and bars-push function).
+1. Owner tests notifications on a real phone/computer.
 2. Real SMS provider before public launch (Twilio etc.; owner enters keys in the dashboard, never in chat).
 3. Custom domain, PWABuilder Android package
    (package com.nuronchat.app; put its SHA-256 fingerprints in public/.well-known/assetlinks.json).

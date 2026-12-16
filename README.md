@@ -11,6 +11,7 @@ A fast, simple messenger by Nuronix. Sign in with a phone number and chat one-to
 - Reply, edit, delete, copy; links become clickable
 - Unread counts, mute, profile with photo and bio
 - Interface in English, Русский, Тоҷикӣ, فارسی, العربية, Türkçe (right-to-left where needed)
+- Push notifications for new messages (Edge Function `push`, no keys to set)
 - Installable app (PWA), light and dark theme, phone and desktop layouts
 
 ## Run
@@ -23,10 +24,12 @@ npm run dev
 
 ## Server setup (Supabase)
 
-1. Run `supabase/migrations/0001_init.sql` in the SQL editor (or `supabase db push`).
+1. Run the files in `supabase/migrations/` in order in the SQL editor (or `supabase db push`).
 2. Authentication → Sign In / Providers → Phone: enable it and choose an SMS provider (Twilio, Vonage, MessageBird or Textlocal).
 3. While testing, add test numbers with fixed codes there (e.g. `992900000001=123456`): no SMS is sent and nothing is charged.
 4. Authentication → URL Configuration: set the Site URL to the app's address.
+5. Notifications: run `0003_push.sql` and deploy `supabase/functions/push` with Verify JWT off
+   (the URL in `notify_push()` names the project; change it for another project).
 
 ## Layout
 
