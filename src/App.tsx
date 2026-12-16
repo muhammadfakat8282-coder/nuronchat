@@ -93,7 +93,7 @@ const Main = ({ me }: { me: Profile }) => {
     </div>
   )
   if (view.k === 'chat' && chat) pane = <Chat key={chat.id} me={me} chat={chat} chats={chats || []} at={view.at} onOpen={open} onBack={back} onInfo={() => setView({ k: 'info', id: chat.id })} />
-  if (view.k === 'info' && chat) pane = <Info key={chat.id} me={me} chat={chat} chats={chats || []} onBack={() => setView({ k: 'chat', id: chat.id })} onLeft={() => { reload(); back() }} onMessage={() => setView({ k: 'chat', id: chat.id })} />
+  if (view.k === 'info' && chat) pane = <Info key={chat.id} me={me} chat={chat} chats={chats || []} onBack={() => setView({ k: 'chat', id: chat.id })} onLeft={() => { reload(); back() }} onMessage={() => setView({ k: 'chat', id: chat.id })} onOpen={(id) => { reload().then(() => setView({ k: 'chat', id })) }} />
   if (view.k === 'new') pane = <NewChat chats={chats || []} onBack={back} onOpen={(id) => { reload().then(() => setView({ k: 'chat', id })) }} />
   if (view.k === 'group') pane = <NewGroup chats={chats || []} onBack={back} onOpen={(id) => { reload().then(() => setView({ k: 'chat', id })) }} />
   if (view.k === 'settings') pane = <Settings me={me} onBack={back} />

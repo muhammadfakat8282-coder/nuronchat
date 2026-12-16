@@ -109,7 +109,9 @@ export const NewGroup = ({ chats, onBack, onOpen }: { chats: ChatRow[]; onBack: 
 }
 
 /** Contact or group details. */
-export const Info = ({ me, chat, chats, onBack, onLeft, onMessage }: { me: Profile; chat: ChatRow; chats: ChatRow[]; onBack: () => void; onLeft: () => void; onMessage: () => void }) => {
+export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { me: Profile; chat: ChatRow; chats: ChatRow[]; onBack: () => void; onLeft: () => void; onMessage: () => void; onOpen: (id: string) => void }) => {
+  const [person, setPerson] = useState<Profile | null>(null)
+  const [big, setBig] = useState('')
   useLang()
   const [members, setMembers] = useState<Member[]>([])
   const [adding, setAdding] = useState(false)
@@ -180,7 +182,11 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage }: { me: Profi
               <Avatar name={name} url={chat.avatar_url} id={chat.id} size={104} group />
               <input type="file" accept="image/*" hidden onChange={(e) => photo(e.target.files?.[0])} />
             </label>
-          ) : <Avatar name={name} url={chat.is_group ? chat.avatar_url : peer?.avatar_url} id={chat.is_group ? chat.id : peer?.id} size={104} group={chat.is_group} />}
+          ) : (
+            <button className="avbtn" onClick={() => { const u = chat.is_group ? chat.avatar_url : peer?.avatar_url; if (u) setBig(u) }} aria-label={t('photo')}>
+              <Avatar name={name} url={chat.is_group ? chat.avatar_url : peer?.avatar_url} id={chat.is_group ? chat.id : peer?.id} size={104} group={chat.is_group} />
+            </button>
+          )}
           {admin ? <input className="title-in" value={title} maxLength={64} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} aria-label={t('groupName')} /> : <h2>{name}</h2>}
           <p className="muted">
             {chat.is_group ? t('members', { n: members.length }) : peerOn ? <span className="acc">{t('online')}</span> : peer ? fmtSeen(new Date(peer.last_seen)) : ''}
@@ -222,7 +228,7 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage }: { me: Profi
               </>
             )}
             {members.map((m) => (
-              <Person key={m.user_id} p={{ ...m.profiles, name: m.user_id === me.id ? `${m.profiles.name} (${t('you')})` : m.profiles.name }}
+              <Person key={m.user_id} onClick={m.user_id === me.id ? undefined : () => setPerson(m.profiles)} p={{ ...m.profiles, name: m.user_id === me.id ? `${m.profiles.name} (${t('you')})` : m.profiles.name }}
                 right={<>
                   {m.role !== 'member' && <small className="acc">{t(m.role as 'owner' | 'admin')}</small>}
                   {admin && m.user_id !== me.id && m.role !== 'owner' && <button className="icon" onClick={() => kick(m.user_id)} aria-label={t('remove')}><Icon n="close" size={18} /></button>}
@@ -245,6 +251,8 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage }: { me: Profi
         {askClear && <Confirm text={t('deleteChatConfirm')} ok={t('del')} onOk={clear} onClose={() => setAskClear(false)} />}
       </div>
       {ask && <Confirm text={t('leaveConfirm')} ok={t('leaveGroup')} onOk={leave} onClose={() => setAsk(false)} />}
+      {person && <ProfileSheet p={person} me={me} onClose={() => setPerson(null)} onOpen={onOpen} />}
+      {big && <PhotoView src={big} onClose={() => setBig('')} />}
     </section>
   )
 }
@@ -285,5 +293,44 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack: () => void }) =>
       </div>
       {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); await sb.auth.signOut() }} onClose={() => setAsk(false)} />}
     </section>
+  )
+}
+
+/** A photo shown full screen; a tap anywhere closes it. */
+export const PhotoView = ({ src, onClose }: { src: string; onClose: () => void }) => (
+  <div className="viewer" onClick={(e) => { e.stopPropagation(); onClose() }}>
+    <img src={src} alt="" />
+    <button className="icon" aria-label={t('cancel')}><Icon n="close" /></button>
+  </div>
+)
+
+/** Someone's profile in a small window: photo (tap for full size), name, number, about, and a button to message them. */
+export const ProfileSheet = ({ p, me, onClose, onOpen }: { p: Profile; me: Profile; onClose: () => void; onOpen: (id: string) => void }) => {
+  useLang()
+  const on = useOnline(p.id)
+  const [big, setBig] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const message = async () => {
+    setBusy(true)
+    const { data, error } = await sb.rpc('open_direct', { other: p.id })
+    setBusy(false)
+    if (error) return toast(t('error'))
+    onClose(); onOpen(data as string)
+  }
+  return (
+    <div className="scrim" onClick={onClose}>
+      <div className="dlg join" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <button className="avbtn" onClick={() => p.avatar_url && setBig(true)} aria-label={t('photo')}><Avatar name={p.name || '+' + p.phone} url={p.avatar_url} id={p.id} size={96} /></button>
+        <h3>{p.name || '+' + p.phone}</h3>
+        <p className="muted">{on ? <span className="acc">{t('online')}</span> : fmtSeen(new Date(p.last_seen))}</p>
+        {p.phone && <p dir="ltr">+{p.phone}</p>}
+        {p.bio && <p dir="auto" className="muted">{p.bio}</p>}
+        <div className="row end">
+          <button className="btn ghost" onClick={onClose}>{t('cancel')}</button>
+          {p.id !== me.id && <button className="btn" disabled={busy} onClick={message}>{t('message')}</button>}
+        </div>
+      </div>
+      {big && p.avatar_url && <PhotoView src={p.avatar_url} onClose={() => setBig(false)} />}
+    </div>
   )
 }

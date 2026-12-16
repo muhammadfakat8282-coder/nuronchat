@@ -38,10 +38,12 @@ Also done: reactions (table reactions, one per person, un-react = emoji null so 
 forwarding (messages.fwd label, storage copy into the target chat folder), blocking (table blocks, blocked_in() in the
 messages insert policy; one-to-one chats only). Migrations 0005, 0006.
 
-Next (order agreed with the owner; Android/PWABuilder comes last):
-1. Delete for everyone (exists for own messages) + delete/clear a whole chat.
-2. Search inside messages.
-3. Video messages with preview.
-4. Group invite links.
-5. View a profile and its photo full size.
-Owner still to test push on a real device. Real SMS provider before public launch.
+Also done: delete chat for yourself (chat_members.cleared_at; my_chats hides it until a new message) and group admins
+deleting any message (0007); search (search_messages RPC + pg_trgm, chat list + in-chat with arrows, 0008); video
+(kind video, thumb + duration, 50 MB bucket limit, 0009); group invite links (chats.invite, group_invite / invite_info /
+join_invite, ?join=TOKEN kept through sign-in, 0010); profile sheet + full-size photos (People.tsx ProfileSheet).
+Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
+
+Next: owner to choose. Ideas: Android package (PWABuilder), real SMS provider, custom domain, stickers/GIFs,
+voice/video calls (WebRTC, needs a TURN server), message pinning, admin roles UI (promote/demote), dark/light toggle.
+Owner still to test push and voice on a real iPhone/iPad.

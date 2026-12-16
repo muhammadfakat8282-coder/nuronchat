@@ -294,3 +294,5 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .join { display: grid; justify-items: center; gap: 6px; text-align: center }
 .join h3 { margin: 8px 0 0; font-size: 20px; color: var(--ink) }
 .join .row { margin-top: 10px; width: 100% }
+.avbtn { padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; display: inline-grid }
+.bub .from { cursor: pointer }

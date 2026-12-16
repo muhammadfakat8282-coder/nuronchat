@@ -7,8 +7,10 @@ A fast, simple messenger by Nuronix. Sign in with a phone number and chat one-to
 - Phone sign-in with an SMS code (Supabase Auth)
 - One-to-one chats, found by phone number; groups with owner, admins and members
 - Messages arrive live; sent and read ticks; "typing…"; online and last seen
-- Photos (resized before upload) and files up to 25 MB, kept private to the chat's members
-- Reply, edit, delete, copy; links become clickable
+- Photos (resized before upload), videos with a preview, voice messages and files up to 50 MB, private to the chat's members
+- Reply, edit, delete, copy, forward, reactions; links become clickable
+- Search messages across chats and inside a chat; delete a chat for yourself
+- Group invite links; group admins can delete any message; block people in one-to-one chats
 - Unread counts, mute, profile with photo and bio
 - Interface in English, Русский, Тоҷикӣ, فارسی, العربية, Türkçe (right-to-left where needed)
 - Push notifications for new messages (Edge Function `push`, no keys to set)

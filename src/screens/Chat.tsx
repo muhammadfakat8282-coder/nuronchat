@@ -3,6 +3,7 @@ import { fmtDay, fmtSeen, fmtTime, t, useLang } from '../i18n'
 import { mediaUrl, sb, setBlock, shrink, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
 import { Avatar, fmtSize, Header, Hi, Icon, Ticks, toast } from '../ui'
 import { chatName } from './ChatList'
+import { ProfileSheet } from './People'
 
 const PAGE = 50
 const uuid = () => crypto.randomUUID()
@@ -139,6 +140,8 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const [typers, setTypers] = useState<Record<string, number>>({})
   const [viewer, setViewer] = useState('')
   const [movie, setMovie] = useState('')
+  const [person, setPerson] = useState<Profile | null>(null)
+  const showPerson = (id: string | null) => { const p = byId.get(id || ''); if (p && p.id !== me.id) setPerson(p) }
   const [atBottom, setAtBottom] = useState(true)
   // Messages quoted by replies but not loaded yet, and a message we are scrolling back to.
   const [refs, setRefs] = useState<Map<string, Message>>(new Map())
@@ -520,9 +523,9 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                 onContextMenu={(e) => { e.preventDefault(); openMenu(m, e.clientX, e.clientY) }}
                 onPointerDown={(e) => { if (e.pointerType !== 'mouse') { const { clientX: x, clientY: y } = e; press.current = window.setTimeout(() => openMenu(m, x, y), 450) } }}
                 onPointerUp={() => clearTimeout(press.current)} onPointerMove={() => clearTimeout(press.current)} onPointerCancel={() => clearTimeout(press.current)}>
-                {chat.is_group && !mine && (first ? <Avatar name={who(m.sender_id)} url={byId.get(m.sender_id || '')?.avatar_url} id={m.sender_id} size={32} /> : <span className="av-sp" />)}
+                {chat.is_group && !mine && (first ? <button className="avbtn" onClick={() => showPerson(m.sender_id)} aria-label={who(m.sender_id)}><Avatar name={who(m.sender_id)} url={byId.get(m.sender_id || '')?.avatar_url} id={m.sender_id} size={32} /></button> : <span className="av-sp" />)}
                 <div className={`bub${(m.kind === 'image' || m.kind === 'video') && !m.deleted ? ' pic' : ''}${m.deleted ? ' gone' : ''}`}>
-                  {chat.is_group && !mine && first && <b className="from">{who(m.sender_id)}</b>}
+                  {chat.is_group && !mine && first && <b className="from" onClick={() => showPerson(m.sender_id)}>{who(m.sender_id)}</b>}
                   {m.fwd && !m.deleted && <small className="fwd"><Icon n="fwd" size={14} /> {t('fwdFrom', { n: m.fwd })}</small>}
                   {r && !m.deleted && (
                     <button className="quote" onClick={() => jump(r.id)}>
@@ -629,6 +632,8 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           </div>
         </div>
       )}
+
+      {person && <ProfileSheet p={person} me={me} onClose={() => setPerson(null)} onOpen={(id) => onOpen(id)} />}
 
       {movie && (
         <div className="viewer" onClick={() => setMovie('')}>
