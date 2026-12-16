@@ -11,9 +11,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
-        id: '/',
-        start_url: '/',
-        scope: '/',
+        id: './',
+        start_url: './',
+        scope: './',
         name: 'Nuronchat',
         short_name: 'Nuronchat',
         description: 'Fast, simple messaging for everyone.',
