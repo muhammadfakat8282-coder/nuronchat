@@ -1,0 +1,117 @@
+import { createClient, type Session } from '@supabase/supabase-js'
+import { useSyncExternalStore } from 'react'
+
+// Supabase project: both values are public by design (row-level security protects the data).
+const SB_URL = import.meta.env.VITE_SUPABASE_URL || ''
+const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || ''
+export const configured = !!(SB_URL && KEY)
+export const sb = createClient(SB_URL || 'http://localhost', KEY || 'none', {
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: 'nuronchat:auth' },
+})
+
+export type Profile = { id: string; phone: string | null; name: string; bio: string; avatar_url: string | null; last_seen: string }
+export type ChatRow = {
+  id: string; is_group: boolean; title: string | null; avatar_url: string | null; last_message_at: string
+  peer_id: string | null; peer_name: string | null; peer_avatar: string | null; peer_phone: string | null
+  peer_seen: string | null; peer_read_at: string | null
+  last_body: string | null; last_kind: string | null; last_sender: string | null; last_deleted: boolean | null
+  unread: number; muted: boolean
+}
+export type Message = {
+  id: string; chat_id: string; sender_id: string | null; kind: 'text' | 'image' | 'file' | 'system'
+  body: string; media_path: string | null; media_name: string | null; media_size: number | null
+  reply_to: string | null; edited_at: string | null; deleted: boolean; created_at: string
+  pending?: boolean; failed?: boolean; localUrl?: string
+}
+export type Member = { user_id: string; role: string; last_read_at: string; profiles: Profile }
+
+// Session and own profile, shared by every screen.
+type State = { ready: boolean; session: Session | null; me: Profile | null }
+let state: State = { ready: !configured, session: null, me: null }
+const subs = new Set<() => void>()
+const set = (p: Partial<State>) => { state = { ...state, ...p }; subs.forEach((f) => f()) }
+export const useAuth = () => useSyncExternalStore((f) => (subs.add(f), () => subs.delete(f)), () => state)
+
+export const loadMe = async () => {
+  const uid = state.session?.user.id
+  if (!uid) return set({ me: null })
+  const { data } = await sb.from('profiles').select('*').eq('id', uid).maybeSingle()
+  set({ me: data as Profile | null })
+}
+
+if (configured) {
+  sb.auth.getSession().then(async ({ data }) => {
+    state = { ...state, session: data.session }
+    await loadMe()
+    set({ ready: true })
+  })
+  sb.auth.onAuthStateChange((ev, session) => {
+    if (ev === 'INITIAL_SESSION') return
+    const changed = session?.user.id !== state.session?.user.id
+    set({ session })
+    if (changed) loadMe()
+  })
+}
+
+// "Online": refresh last_seen while the app is open and visible, and join the presence room.
+export const online = { ids: new Set<string>(), subs: new Set<() => void>() }
+let presence: ReturnType<typeof sb.channel> | null = null
+export const startPresence = (uid: string) => {
+  const beat = () => { if (document.visibilityState === 'visible') sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', uid).then() }
+  beat()
+  const iv = setInterval(beat, 60_000)
+  document.addEventListener('visibilitychange', beat)
+  presence = sb.channel('online', { config: { presence: { key: uid } } })
+  presence
+    .on('presence', { event: 'sync' }, () => {
+      online.ids = new Set(Object.keys(presence!.presenceState()))
+      online.subs.forEach((f) => f())
+    })
+    .subscribe((s) => { if (s === 'SUBSCRIBED') presence!.track({ at: Date.now() }) })
+  return () => {
+    clearInterval(iv)
+    document.removeEventListener('visibilitychange', beat)
+    if (presence) sb.removeChannel(presence)
+    presence = null
+  }
+}
+export const useOnline = (id: string | null | undefined) =>
+  useSyncExternalStore((f) => (online.subs.add(f), () => online.subs.delete(f)), () => !!id && online.ids.has(id))
+
+// Signed links for chat media, cached for the session.
+const urls = new Map<string, Promise<string>>()
+export const mediaUrl = (path: string) => {
+  let p = urls.get(path)
+  if (!p) {
+    p = sb.storage.from('media').createSignedUrl(path, 3600 * 6).then(({ data, error }) => {
+      if (error) { urls.delete(path); throw error }
+      return data.signedUrl
+    })
+    urls.set(path, p)
+  }
+  return p
+}
+
+export const uploadAvatar = async (uid: string, file: Blob) => {
+  const path = `${uid}/${Date.now()}.jpg`
+  const { error } = await sb.storage.from('avatars').upload(path, file, { contentType: 'image/jpeg', upsert: true })
+  if (error) throw error
+  return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl
+}
+
+/** Shrink a photo before upload: longest side `max` px, JPEG. */
+export const shrink = (file: Blob, max: number, q = 0.85): Promise<Blob> =>
+  new Promise((res, rej) => {
+    const img = new Image()
+    const u = URL.createObjectURL(file)
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height))
+      const c = document.createElement('canvas')
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+      URL.revokeObjectURL(u)
+      c.toBlob((b) => (b ? res(b) : rej(new Error('encode'))), 'image/jpeg', q)
+    }
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('decode')) }
+    img.src = u
+  })

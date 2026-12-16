@@ -1,0 +1,323 @@
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { fmtDay, fmtSeen, fmtTime, t, useLang } from '../i18n'
+import { mediaUrl, sb, shrink, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
+import { Avatar, fmtSize, Header, Icon, Ticks, toast } from '../ui'
+import { chatName } from './ChatList'
+
+const PAGE = 50
+const uuid = () => crypto.randomUUID()
+
+/** Text with clickable links, built from text nodes only. */
+const Linked = ({ s }: { s: string }) => {
+  const parts = s.split(/(https?:\/\/[^\s<]+[^\s<.,:;"')\]!?])/g)
+  return <>{parts.map((p, i) => (i % 2 ? <a key={i} href={p} target="_blank" rel="noopener noreferrer">{p}</a> : <Fragment key={i}>{p}</Fragment>))}</>
+}
+
+const Media = ({ m, onOpen }: { m: Message; onOpen: (src: string) => void }) => {
+  const [src, setSrc] = useState(m.localUrl || '')
+  useEffect(() => { if (!m.localUrl && m.media_path) mediaUrl(m.media_path).then(setSrc).catch(() => {}) }, [m.media_path, m.localUrl])
+  if (m.kind === 'image') return (
+    <button className="img" onClick={() => src && onOpen(src)} aria-label={t('photo')}>
+      {src ? <img src={src} alt="" loading="lazy" /> : <span className="img-ph" />}
+    </button>
+  )
+  return (
+    <a className="fileb" href={src || undefined} target="_blank" rel="noopener noreferrer" download={m.media_name || undefined}>
+      <span className="fi"><Icon n="file" /></span>
+      <span><b className="ell">{m.media_name || t('file')}</b><small>{m.media_size ? fmtSize(m.media_size) : ''}</small></span>
+    </a>
+  )
+}
+
+export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow; onBack: () => void; onInfo: () => void }) => {
+  useLang()
+  const [msgs, setMsgs] = useState<Message[]>([])
+  const [members, setMembers] = useState<Member[]>([])
+  const [more, setMore] = useState(true)
+  const [loading, setLoading] = useState(true)
+  const [text, setText] = useState('')
+  const [reply, setReply] = useState<Message | null>(null)
+  const [editing, setEditing] = useState<Message | null>(null)
+  const [menu, setMenu] = useState<{ m: Message; x: number; y: number } | null>(null)
+  const [typers, setTypers] = useState<Record<string, number>>({})
+  const [viewer, setViewer] = useState('')
+  const [atBottom, setAtBottom] = useState(true)
+  const scroller = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const chan = useRef<ReturnType<typeof sb.channel> | null>(null)
+  const lastTyped = useRef(0)
+  const stick = useRef(true)
+  const prevHeight = useRef(0)
+
+  const byId = useMemo(() => new Map(members.map((m) => [m.user_id, m.profiles])), [members])
+  const peer = chat.is_group ? null : members.find((m) => m.user_id !== me.id)
+  const peerOnline = useOnline(peer?.user_id)
+  const name = chatName(chat)
+
+  // Load members and the latest page, then follow changes live.
+  useEffect(() => {
+    let live = true
+    setMsgs([]); setMore(true); setLoading(true); setReply(null); setEditing(null); setTypers({}); stick.current = true
+    const loadMembers = () => sb.from('chat_members').select('user_id, role, last_read_at, profiles(*)').eq('chat_id', chat.id)
+      .then(({ data }) => { if (live && data) setMembers(data as unknown as Member[]) })
+    loadMembers()
+    sb.from('messages').select('*').eq('chat_id', chat.id).order('created_at', { ascending: false }).limit(PAGE)
+      .then(({ data }) => {
+        if (!live) return
+        setMsgs((data || []).reverse() as Message[]); setMore((data || []).length === PAGE); setLoading(false)
+      })
+    const f = `chat_id=eq.${chat.id}`
+    const ch = sb.channel(`chat:${chat.id}`, { config: { broadcast: { self: false } } })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: f }, ({ new: m }) => {
+        setMsgs((xs) => (xs.some((x) => x.id === m.id) ? xs.map((x) => (x.id === m.id ? { ...(m as Message), localUrl: x.localUrl } : x)) : [...xs, m as Message]))
+        setTypers((ty) => { const n = { ...ty }; delete n[(m as Message).sender_id || '']; return n })
+        if ((m as Message).kind === 'system') loadMembers()
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: f }, ({ new: m }) =>
+        setMsgs((xs) => xs.map((x) => (x.id === m.id ? { ...(m as Message), localUrl: x.localUrl } : x))))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_members', filter: f }, ({ new: r }) =>
+        setMembers((ms) => ms.map((x) => (x.user_id === r.user_id ? { ...x, last_read_at: r.last_read_at } : x))))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_members', filter: f }, (e) => { if (e.eventType !== 'UPDATE') loadMembers() })
+      .on('broadcast', { event: 'typing' }, ({ payload }) => setTypers((ty) => ({ ...ty, [payload.id]: Date.now() })))
+      .subscribe()
+    chan.current = ch
+    return () => { live = false; sb.removeChannel(ch); chan.current = null }
+  }, [chat.id, me.id])
+
+  // Forget typists after 5 s of silence.
+  useEffect(() => {
+    if (!Object.keys(typers).length) return
+    const id = setInterval(() => setTypers((ty) => {
+      const n = Object.fromEntries(Object.entries(ty).filter(([, at]) => Date.now() - at < 5000))
+      return Object.keys(n).length === Object.keys(ty).length ? ty : n
+    }), 1000)
+    return () => clearInterval(id)
+  }, [typers])
+
+  // Mark as read while the chat is open and visible.
+  const lastAt = msgs.length ? msgs[msgs.length - 1].created_at : ''
+  useEffect(() => {
+    if (!lastAt || msgs[msgs.length - 1].pending) return
+    const mark = () => {
+      if (document.visibilityState !== 'visible') return
+      sb.from('chat_members').update({ last_read_at: new Date().toISOString() }).eq('chat_id', chat.id).eq('user_id', me.id).then()
+    }
+    mark()
+    document.addEventListener('visibilitychange', mark)
+    return () => document.removeEventListener('visibilitychange', mark)
+  }, [lastAt, chat.id, me.id])
+
+  // Scrolling: stay at the bottom for new messages; keep position when older ones load above.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    if (prevHeight.current) { el.scrollTop += el.scrollHeight - prevHeight.current; prevHeight.current = 0 }
+    else if (stick.current) el.scrollTop = el.scrollHeight
+  }, [msgs])
+  const onScroll = () => {
+    const el = scroller.current!
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    stick.current = bottom; setAtBottom(bottom)
+    if (el.scrollTop < 200 && more && !loading) older()
+  }
+  const older = async () => {
+    if (!msgs.length) return
+    setLoading(true)
+    const { data } = await sb.from('messages').select('*').eq('chat_id', chat.id).lt('created_at', msgs[0].created_at)
+      .order('created_at', { ascending: false }).limit(PAGE)
+    prevHeight.current = scroller.current?.scrollHeight || 0
+    setMsgs((xs) => [...((data || []).reverse() as Message[]), ...xs])
+    setMore((data || []).length === PAGE); setLoading(false)
+  }
+  const toBottom = () => { stick.current = true; scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }) }
+
+  const typing = () => {
+    if (Date.now() - lastTyped.current < 2500) return
+    lastTyped.current = Date.now()
+    chan.current?.send({ type: 'broadcast', event: 'typing', payload: { id: me.id } })
+  }
+
+  const insert = async (m: Message) => {
+    stick.current = true
+    setMsgs((xs) => [...xs, m])
+    const { pending: _p, failed: _f, localUrl: _l, ...row } = m
+    const { error } = await sb.from('messages').insert(row)
+    setMsgs((xs) => xs.map((x) => (x.id === m.id ? { ...x, pending: false, failed: !!error } : x)))
+  }
+  const base = (): Message => ({
+    id: uuid(), chat_id: chat.id, sender_id: me.id, kind: 'text', body: '', media_path: null, media_name: null, media_size: null,
+    reply_to: reply?.id || null, edited_at: null, deleted: false, created_at: new Date().toISOString(), pending: true,
+  })
+
+  const send = async () => {
+    const body = text.trim()
+    if (!body) return
+    if (editing) {
+      setMsgs((xs) => xs.map((x) => (x.id === editing.id ? { ...x, body, edited_at: new Date().toISOString() } : x)))
+      setEditing(null); setText('')
+      const { error } = await sb.from('messages').update({ body }).eq('id', editing.id)
+      if (error) toast(t('error'))
+      return
+    }
+    setText(''); setReply(null)
+    input.current?.focus()
+    for (let i = 0; i < body.length; i += 4000) await insert({ ...base(), body: body.slice(i, i + 4000) })
+  }
+
+  const attach = async (files: FileList | null) => {
+    for (const f of Array.from(files || [])) {
+      if (f.size > 25 * 1048576) { toast(t('tooBig')); continue }
+      const isImg = /^image\/(jpeg|png|webp|gif|heic|heif)$/.test(f.type)
+      let blob: Blob = f
+      if (isImg && f.type !== 'image/gif') blob = await shrink(f, 1600).catch(() => f)
+      const id = uuid()
+      const ext = isImg && f.type !== 'image/gif' ? 'jpg' : (f.name.split('.').pop() || 'bin').replace(/[^a-z0-9]/gi, '').slice(0, 8)
+      const path = `${chat.id}/${id}.${ext}`
+      const m: Message = { ...base(), id, kind: isImg ? 'image' : 'file', body: isImg ? text.trim() : f.name, media_path: path, media_name: f.name, media_size: blob.size, localUrl: URL.createObjectURL(blob) }
+      if (isImg) setText('')
+      setReply(null)
+      stick.current = true
+      setMsgs((xs) => [...xs, m])
+      const up = await sb.storage.from('media').upload(path, blob, { contentType: isImg && f.type !== 'image/gif' ? 'image/jpeg' : f.type || 'application/octet-stream' })
+      if (up.error) { setMsgs((xs) => xs.map((x) => (x.id === id ? { ...x, pending: false, failed: true } : x))); continue }
+      setMsgs((xs) => xs.filter((x) => x.id !== id))
+      await insert(m)
+    }
+  }
+
+  const retry = (m: Message) => { setMsgs((xs) => xs.filter((x) => x.id !== m.id)); insert({ ...m, pending: true, failed: false }) }
+  const remove = async (m: Message) => {
+    setMsgs((xs) => xs.map((x) => (x.id === m.id ? { ...x, deleted: true, body: '' } : x)))
+    await sb.from('messages').update({ deleted: true }).eq('id', m.id)
+  }
+  const copy = async (m: Message) => { try { await navigator.clipboard.writeText(m.body); toast(t('copied')) } catch { /* blocked */ } }
+
+  // Header subtitle.
+  const typingNames = Object.keys(typers).filter((id) => id !== me.id)
+  let sub: ReactNode = ''
+  if (typingNames.length) sub = <span className="acc">{chat.is_group ? t('isTyping', { n: byId.get(typingNames[0])?.name || '…' }) : t('typing')}</span>
+  else if (chat.is_group) sub = members.length ? t('members', { n: members.length }) : ''
+  else if (peerOnline) sub = <span className="acc">{t('online')}</span>
+  else if (peer) sub = fmtSeen(new Date(peer.profiles.last_seen))
+
+  const othersRead = (at: string) => members.some((m) => m.user_id !== me.id && m.last_read_at >= at)
+  const find = (id: string | null) => (id ? msgs.find((x) => x.id === id) : undefined)
+  const who = (id: string | null) => (id === me.id ? t('you') : byId.get(id || '')?.name || '…')
+  const jump = (id: string) => {
+    const el = document.getElementById(`m-${id}`)
+    if (!el) return
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200)
+  }
+
+  const grow = (el: HTMLTextAreaElement) => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 160) + 'px' }
+  useEffect(() => { if (!text && input.current) input.current.style.height = '' }, [text])
+
+  const openMenu = (m: Message, x: number, y: number) => { if (!m.deleted && m.kind !== 'system' && !m.pending) setMenu({ m, x, y }) }
+  const press = useRef(0)
+
+  return (
+    <section className="chatv">
+      <Header onBack={onBack}>
+        <button className="bar-who" onClick={onInfo}>
+          <Avatar name={name} url={chat.is_group ? chat.avatar_url : chat.peer_avatar} id={chat.is_group ? chat.id : chat.peer_id} size={40} group={chat.is_group} />
+          <span className="bar-t"><b className="ell">{name}</b><small className="ell">{sub}</small></span>
+        </button>
+      </Header>
+
+      <div className="msgs" ref={scroller} onScroll={onScroll}>
+        {loading && !msgs.length && <div className="spin" />}
+        {msgs.map((m, i) => {
+          const prev = msgs[i - 1]
+          const d = new Date(m.created_at)
+          const newDay = !prev || new Date(prev.created_at).toDateString() !== d.toDateString()
+          const day = newDay && <div className="day"><span>{fmtDay(d)}</span></div>
+          if (m.kind === 'system') return (
+            <Fragment key={m.id}>{day}<div className="day sys"><span>{t(m.body === 'added' ? 'sysAdded' : 'sysCreated', { n: who(m.sender_id) })}</span></div></Fragment>
+          )
+          const mine = m.sender_id === me.id
+          const first = newDay || !prev || prev.sender_id !== m.sender_id || prev.kind === 'system'
+          const r = find(m.reply_to)
+          return (
+            <Fragment key={m.id}>
+              {day}
+              <div id={`m-${m.id}`} className={`msg${mine ? ' mine' : ''}${first ? ' first' : ''}`}
+                onContextMenu={(e) => { e.preventDefault(); openMenu(m, e.clientX, e.clientY) }}
+                onPointerDown={(e) => { if (e.pointerType !== 'mouse') { const { clientX: x, clientY: y } = e; press.current = window.setTimeout(() => openMenu(m, x, y), 450) } }}
+                onPointerUp={() => clearTimeout(press.current)} onPointerMove={() => clearTimeout(press.current)} onPointerCancel={() => clearTimeout(press.current)}>
+                {chat.is_group && !mine && (first ? <Avatar name={who(m.sender_id)} url={byId.get(m.sender_id || '')?.avatar_url} id={m.sender_id} size={32} /> : <span className="av-sp" />)}
+                <div className={`bub${m.kind === 'image' && !m.deleted ? ' pic' : ''}${m.deleted ? ' gone' : ''}`}>
+                  {chat.is_group && !mine && first && <b className="from">{who(m.sender_id)}</b>}
+                  {r && !m.deleted && (
+                    <button className="quote" onClick={() => jump(r.id)}>
+                      <b>{who(r.sender_id)}</b>
+                      <span className="ell" dir="auto">{r.deleted ? t('deleted') : r.kind === 'image' ? t('photo') : r.body}</span>
+                    </button>
+                  )}
+                  {m.deleted ? <i>{t('deleted')}</i> : (
+                    <>
+                      {(m.kind === 'image' || m.kind === 'file') && <Media m={m} onOpen={setViewer} />}
+                      {m.kind !== 'file' && m.body && <p dir="auto"><Linked s={m.body} /></p>}
+                    </>
+                  )}
+                  <span className="meta">
+                    {m.edited_at && !m.deleted && <em>{t('edited')}</em>}
+                    {fmtTime(d)}
+                    {mine && !m.deleted && !m.failed && <Ticks read={othersRead(m.created_at)} pending={m.pending} />}
+                    {m.failed && <button className="retry" onClick={() => retry(m)} aria-label="retry">!</button>}
+                  </span>
+                </div>
+              </div>
+            </Fragment>
+          )
+        })}
+      </div>
+
+      {!atBottom && <button className="down" onClick={toBottom} aria-label="↓"><Icon n="down" /></button>}
+
+      <footer className="composer">
+        {(reply || editing) && (
+          <div className="ctx">
+            <Icon n={editing ? 'edit' : 'reply'} size={18} />
+            <div><b>{editing ? t('editing') : who(reply!.sender_id)}</b><span className="ell">{(editing || reply)!.kind === 'image' ? t('photo') : (editing || reply)!.body}</span></div>
+            <button className="icon" onClick={() => { setReply(null); if (editing) { setEditing(null); setText('') } }} aria-label={t('cancel')}><Icon n="close" size={18} /></button>
+          </div>
+        )}
+        <div className="row">
+          {!editing && (
+            <label className="icon" aria-label={t('file')}>
+              <Icon n="clip" />
+              <input type="file" multiple hidden onChange={(e) => { attach(e.target.files); e.target.value = '' }} />
+            </label>
+          )}
+          <textarea id="composer" ref={input} rows={1} dir="auto" placeholder={t('message')} value={text}
+            onChange={(e) => { setText(e.target.value); grow(e.target); typing() }}
+            onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files) } }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send() } if (e.key === 'Escape') { setReply(null); setEditing(null) } }} />
+          <button className={`sendb${text.trim() ? ' on' : ''}`} onClick={send} disabled={!text.trim()} aria-label={editing ? t('save') : 'send'}>
+            <Icon n={editing ? 'check' : 'send'} />
+          </button>
+        </div>
+      </footer>
+
+      {menu && (
+        <div className="scrim clear" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null) }}>
+          <div className="ctxmenu" style={{ left: Math.min(menu.x, innerWidth - 200), top: Math.min(menu.y, innerHeight - 220) }} onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => { setReply(menu.m); setEditing(null); setMenu(null); input.current?.focus() }}><Icon n="reply" size={18} /> {t('reply')}</button>
+            {menu.m.body && menu.m.kind !== 'file' && <button onClick={() => { copy(menu.m); setMenu(null) }}><Icon n="copy" size={18} /> {t('copy')}</button>}
+            {menu.m.sender_id === me.id && menu.m.kind === 'text' && <button onClick={() => { setEditing(menu.m); setReply(null); setText(menu.m.body); setMenu(null); input.current?.focus() }}><Icon n="edit" size={18} /> {t('edit')}</button>}
+            {menu.m.sender_id === me.id && <button className="danger" onClick={() => { remove(menu.m); setMenu(null) }}><Icon n="trash" size={18} /> {t('del')}</button>}
+          </div>
+        </div>
+      )}
+
+      {viewer && (
+        <div className="viewer" onClick={() => setViewer('')}>
+          <img src={viewer} alt="" />
+          <button className="icon" aria-label={t('cancel')}><Icon n="close" /></button>
+        </div>
+      )}
+    </section>
+  )
+}
+

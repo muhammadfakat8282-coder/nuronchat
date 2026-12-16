@@ -1,0 +1,105 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { fmtShort, t, useLang } from '../i18n'
+import { sb, type ChatRow, type Profile } from '../sb'
+import { Avatar, Icon, Ticks } from '../ui'
+
+export const chatName = (c: ChatRow) => (c.is_group ? c.title || '' : c.peer_name || (c.peer_phone ? `+${c.peer_phone}` : '…'))
+
+/** All my chats, kept fresh by realtime events. */
+export const useChats = (uid: string) => {
+  const [chats, setChats] = useState<ChatRow[] | null>(null)
+  const timer = useRef(0)
+  const load = useCallback(async () => {
+    const { data } = await sb.rpc('my_chats')
+    if (data) setChats(data as ChatRow[])
+  }, [])
+  const soon = useCallback(() => { clearTimeout(timer.current); timer.current = window.setTimeout(load, 250) }, [load])
+  useEffect(() => {
+    load()
+    const ch = sb.channel(`list:${uid}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, soon)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, soon)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_members' }, soon)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chats' }, soon)
+      .subscribe()
+    const vis = () => document.visibilityState === 'visible' && load()
+    document.addEventListener('visibilitychange', vis)
+    window.addEventListener('online', load)
+    return () => { sb.removeChannel(ch); document.removeEventListener('visibilitychange', vis); window.removeEventListener('online', load) }
+  }, [uid, load, soon])
+  return { chats, reload: load, setChats }
+}
+
+const preview = (c: ChatRow, me: string) => {
+  if (c.last_deleted) return t('deleted')
+  if (c.last_kind === 'system') return c.last_body === 'added' ? t('sysAdded', { n: '' }).trim() : t('sysCreated', { n: '' }).trim()
+  if (c.last_kind === 'image') return `${t('photo')}${c.last_body ? ': ' + c.last_body : ''}`
+  if (c.last_kind === 'file') return `${t('file')}: ${c.last_body}`
+  const s = c.last_body || ''
+  return c.last_sender === me && c.is_group ? `${t('you')}: ${s}` : s
+}
+
+export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings }: {
+  me: Profile; chats: ChatRow[] | null; active: string | null
+  onOpen: (id: string) => void; onNew: () => void; onGroup: () => void; onSettings: () => void
+}) => {
+  useLang()
+  const [q, setQ] = useState('')
+  const [menu, setMenu] = useState(false)
+  const list = (chats || []).filter((c) => !q || chatName(c).toLowerCase().includes(q.toLowerCase()) || (c.peer_phone || '').includes(q.replace(/\D/g, '') || '¤'))
+  return (
+    <section className="list">
+      <header className="bar">
+        <button className="icon me" onClick={onSettings} aria-label={t('settings')}><Avatar name={me.name} url={me.avatar_url} id={me.id} size={34} /></button>
+        <div className="bar-t"><b className="brand">{t('chats')}</b></div>
+        <button className="icon" onClick={onGroup} aria-label={t('newGroup')}><Icon n="group" /></button>
+        <button className="icon" onClick={onSettings} aria-label={t('settings')}><Icon n="gear" /></button>
+      </header>
+      <label className="search">
+        <Icon n="search" size={18} />
+        <input id="q" type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
+      </label>
+      <div className="rows">
+        {chats === null && [0, 1, 2, 3].map((i) => <div key={i} className="chat sk"><span className="av" /><div><i /><i /></div></div>)}
+        {chats?.length === 0 && (
+          <div className="empty">
+            <Icon n="send" size={40} />
+            <b>{t('noChats')}</b>
+            <p>{t('noChatsHint')}</p>
+            <button className="btn" onClick={onNew}>{t('newChat')}</button>
+          </div>
+        )}
+        {list.map((c) => {
+          const mine = c.last_sender === me.id && c.last_kind !== 'system'
+          const read = !!c.peer_read_at && c.peer_read_at >= c.last_message_at
+          return (
+            <button key={c.id} className={`chat${active === c.id ? ' on' : ''}`} onClick={() => onOpen(c.id)}>
+              <Avatar name={chatName(c)} url={c.is_group ? c.avatar_url : c.peer_avatar} id={c.is_group ? c.id : c.peer_id} group={c.is_group} showOnline={!c.is_group} />
+              <div className="chat-m">
+                <div className="row between">
+                  <b className="ell">{chatName(c)}</b>
+                  <small className={c.unread ? 'acc' : ''}>{mine && !c.is_group && <Ticks read={read} />} {fmtShort(new Date(c.last_message_at))}</small>
+                </div>
+                <div className="row between">
+                  <span className="ell muted" dir="auto">{preview(c, me.id)}</span>
+                  {c.muted && <Icon n="bellOff" size={15} />}
+                  {c.unread > 0 && <span className={`badge${c.muted ? ' mute' : ''}`}>{c.unread > 999 ? '999+' : c.unread}</span>}
+                </div>
+              </div>
+            </button>
+          )
+        })}
+      </div>
+      {menu && <div className="scrim clear" onClick={() => setMenu(false)} />}
+      <div className={`fab-wrap${menu ? ' open' : ''}`}>
+        {menu && (
+          <div className="fab-menu">
+            <button onClick={() => { setMenu(false); onNew() }}><Icon n="person" size={20} /> {t('newChat')}</button>
+            <button onClick={() => { setMenu(false); onGroup() }}><Icon n="group" size={20} /> {t('newGroup')}</button>
+          </div>
+        )}
+        <button className="fab" onClick={() => setMenu(!menu)} aria-label={t('newChat')} aria-expanded={menu}><Icon n={menu ? 'close' : 'edit'} /></button>
+      </div>
+    </section>
+  )
+}

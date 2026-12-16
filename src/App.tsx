@@ -1,0 +1,80 @@
+import { useEffect, useState } from 'react'
+import { t, useLang } from './i18n'
+import { startPresence, useAuth, type Profile } from './sb'
+import { Login, Setup } from './screens/Auth'
+import { Chat } from './screens/Chat'
+import { ChatList, useChats } from './screens/ChatList'
+import { Info, NewChat, NewGroup, Settings } from './screens/People'
+import { Icon, Logo, Toasts } from './ui'
+
+type View = { k: 'none' } | { k: 'chat'; id: string } | { k: 'info'; id: string } | { k: 'new' } | { k: 'group' } | { k: 'settings' }
+
+const Main = ({ me }: { me: Profile }) => {
+  useLang()
+  const { chats, reload } = useChats(me.id)
+  const [view, setView] = useState<View>({ k: 'none' })
+  const [net, setNet] = useState(navigator.onLine)
+
+  useEffect(() => startPresence(me.id), [me.id])
+  useEffect(() => {
+    const on = () => setNet(true), off = () => setNet(false)
+    addEventListener('online', on); addEventListener('offline', off)
+    return () => { removeEventListener('online', on); removeEventListener('offline', off) }
+  }, [])
+
+  // The phone's back button closes the open pane instead of leaving the app.
+  const go = (v: View) => {
+    if (view.k === 'none' && v.k !== 'none') history.pushState({ nc: 1 }, '')
+    setView(v)
+  }
+  const back = () => (history.state?.nc ? history.back() : setView({ k: 'none' }))
+  useEffect(() => {
+    const pop = () => setView((v) => (v.k === 'info' ? (history.pushState({ nc: 1 }, ''), { k: 'chat', id: v.id }) : { k: 'none' }))
+    addEventListener('popstate', pop)
+    return () => removeEventListener('popstate', pop)
+  }, [])
+
+  const open = async (id: string) => {
+    if (!chats?.some((c) => c.id === id)) await reload()
+    go({ k: 'chat', id })
+  }
+
+  const unread = (chats || []).reduce((n, c) => n + (c.muted ? 0 : Number(c.unread)), 0)
+  useEffect(() => { document.title = unread ? `(${unread}) Nuronchat` : 'Nuronchat' }, [unread])
+
+  const chat = 'id' in view ? chats?.find((c) => c.id === view.id) : undefined
+  // A chat that disappeared (left the group) closes its pane.
+  useEffect(() => { if ('id' in view && chats && !chat) setView({ k: 'none' }) }, [chats, chat, view])
+
+  let pane = (
+    <div className="blank">
+      <Logo size={88} />
+      <p>{t('pickChat')}</p>
+    </div>
+  )
+  if (view.k === 'chat' && chat) pane = <Chat key={chat.id} me={me} chat={chat} onBack={back} onInfo={() => setView({ k: 'info', id: chat.id })} />
+  if (view.k === 'info' && chat) pane = <Info key={chat.id} me={me} chat={chat} chats={chats || []} onBack={() => setView({ k: 'chat', id: chat.id })} onLeft={() => { reload(); back() }} onMessage={() => setView({ k: 'chat', id: chat.id })} />
+  if (view.k === 'new') pane = <NewChat chats={chats || []} onBack={back} onOpen={(id) => { reload().then(() => setView({ k: 'chat', id })) }} />
+  if (view.k === 'group') pane = <NewGroup chats={chats || []} onBack={back} onOpen={(id) => { reload().then(() => setView({ k: 'chat', id })) }} />
+  if (view.k === 'settings') pane = <Settings me={me} onBack={back} />
+
+  return (
+    <div className={`app${view.k !== 'none' ? ' has-pane' : ''}`}>
+      {!net && <div className="offline"><Icon n="globe" size={16} /> {t('offline')}</div>}
+      <ChatList me={me} chats={chats} active={'id' in view ? view.id : null}
+        onOpen={open} onNew={() => go({ k: 'new' })} onGroup={() => go({ k: 'group' })} onSettings={() => go({ k: 'settings' })} />
+      <div className="pane">{pane}</div>
+    </div>
+  )
+}
+
+export default function App() {
+  const { ready, session, me } = useAuth()
+  let body
+  if (!ready) body = <div className="boot"><Logo size={72} /></div>
+  else if (!session) body = <Login />
+  else if (!me) body = <div className="boot"><Logo size={72} /></div>
+  else if (!me.name) body = <Setup me={me} />
+  else body = <Main me={me} />
+  return <>{body}<Toasts /></>
+}

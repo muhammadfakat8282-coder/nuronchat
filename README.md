@@ -1,0 +1,38 @@
+# Nuronchat
+
+A fast, simple messenger by Nuronix. Sign in with a phone number and chat one-to-one or in groups.
+
+## Features (v0.1)
+
+- Phone sign-in with an SMS code (Supabase Auth)
+- One-to-one chats, found by phone number; groups with owner, admins and members
+- Messages arrive live; sent and read ticks; "typing…"; online and last seen
+- Photos (resized before upload) and files up to 25 MB, kept private to the chat's members
+- Reply, edit, delete, copy; links become clickable
+- Unread counts, mute, profile with photo and bio
+- Interface in English, Русский, Тоҷикӣ, فارسی, العربية, Türkçe (right-to-left where needed)
+- Installable app (PWA), light and dark theme, phone and desktop layouts
+
+## Run
+
+```bash
+cp .env.example .env.local   # fill in the Supabase URL and publishable key
+npm install
+npm run dev
+```
+
+## Server setup (Supabase)
+
+1. Run `supabase/migrations/0001_init.sql` in the SQL editor (or `supabase db push`).
+2. Authentication → Sign In / Providers → Phone: enable it and choose an SMS provider (Twilio, Vonage, MessageBird or Textlocal).
+3. While testing, add test numbers with fixed codes there (e.g. `992900000001=123456`): no SMS is sent and nothing is charged.
+4. Authentication → URL Configuration: set the Site URL to the app's address.
+
+## Layout
+
+- `src/screens/Auth.tsx`: welcome, phone, code, profile
+- `src/screens/ChatList.tsx`: chat list and its live updates
+- `src/screens/Chat.tsx`: messages, composer, attachments
+- `src/screens/People.tsx`: new chat, new group, contact and group info, settings
+- `src/i18n.ts`: every interface string in six languages
+- `src/sb.ts`: Supabase client, session, presence, media links

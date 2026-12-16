@@ -1,0 +1,103 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { t } from './i18n'
+import { useOnline } from './sb'
+
+const P = {
+  back: 'M15 5l-7 7 7 7',
+  send: 'M4 12l16-8-6 16-2.5-6.5z',
+  clip: 'M20 11.5l-8.2 8.2a5 5 0 01-7-7l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.5 8.5a1.7 1.7 0 01-2.4-2.4l7.8-7.8',
+  plus: 'M12 5v14M5 12h14',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+  search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4',
+  gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 13a7.5 7.5 0 000-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 00-1.7-1L15 3.5h-4l-.4 2.5a7.5 7.5 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 000 2l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 001.7 1l.4 2.5h4l.4-2.5a7.5 7.5 0 001.7-1l2.4 1 2-3.4z',
+  group: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21a7 7 0 0114 0M16 3.5a4 4 0 010 7.5M22 21a7 7 0 00-4.5-6.5',
+  person: 'M12 12a4.5 4.5 0 100-9 4.5 4.5 0 000 9zM4 21a8 8 0 0116 0',
+  close: 'M6 6l12 12M18 6L6 18',
+  reply: 'M10 8L4 13l6 5M4 13h10a6 6 0 016 6',
+  copy: 'M9 9h10v10H9zM5 15V5h10',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  file: 'M14 3H6v18h12V7zM14 3v4h4',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 100-7 3.5 3.5 0 000 7z',
+  bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4',
+  bellOff: 'M6 16V11a6 6 0 0110-4.5M18 11v5l2 2H8M10 21h4M3 3l18 18',
+  logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11',
+  globe: 'M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18',
+  check: 'M5 12.5l4.5 4.5L19 7',
+  down: 'M6 9l6 6 6-6',
+}
+export type IconName = keyof typeof P
+
+export const Icon = ({ n, size = 22 }: { n: IconName; size?: number }) => (
+  <svg className={`ic ic-${n}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={P[n]} />
+  </svg>
+)
+
+/** Sent / read ticks. */
+export const Ticks = ({ read, pending }: { read: boolean; pending?: boolean }) => (
+  <svg className={`ticks${read ? ' read' : ''}`} width="18" height="12" viewBox="0 0 18 12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-label={pending ? '…' : read ? 'read' : 'sent'}>
+    {pending ? <circle cx="9" cy="6" r="4.2" /> : <path d="M1 6.5l3.5 3.5L11 2" />}
+    {read && !pending && <path d="M7.5 10L16 2" />}
+  </svg>
+)
+
+const hues = [199, 168, 32, 280, 340, 220, 12, 140]
+const hue = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return hues[Math.abs(h) % hues.length] }
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => [...w][0] || '').join('').toUpperCase() || '#'
+
+export const Avatar = ({ name, url, id, size = 48, group, showOnline }: { name: string; url?: string | null; id?: string | null; size?: number; group?: boolean; showOnline?: boolean }) => {
+  const on = useOnline(showOnline ? id : null)
+  const [bad, setBad] = useState(false)
+  return (
+    <span className="av" style={{ width: size, height: size, fontSize: size * 0.38, ['--h' as string]: hue(id || name) }}>
+      {url && !bad ? <img src={url} alt="" onError={() => setBad(true)} /> : group && !name ? <Icon n="group" size={size * 0.5} /> : initials(name)}
+      {on && <i className="dot" />}
+    </span>
+  )
+}
+
+export const Header = ({ title, sub, onBack, right, children }: { title?: ReactNode; sub?: ReactNode; onBack?: () => void; right?: ReactNode; children?: ReactNode }) => (
+  <header className="bar">
+    {onBack && <button className="icon flip" onClick={onBack} aria-label={t('back')}><Icon n="back" /></button>}
+    {children ?? (
+      <div className="bar-t">
+        <b>{title}</b>
+        {sub && <small>{sub}</small>}
+      </div>
+    )}
+    {right}
+  </header>
+)
+
+/** In-app confirm dialog (native confirm() is blocked in some web views). */
+export const Confirm = ({ text, ok, onOk, onClose }: { text: string; ok: string; onOk: () => void; onClose: () => void }) => (
+  <div className="scrim" onClick={onClose}>
+    <div className="dlg" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <p>{text}</p>
+      <div className="row end">
+        <button className="btn ghost" onClick={onClose}>{t('cancel')}</button>
+        <button className="btn danger" onClick={() => { onOk(); onClose() }}>{ok}</button>
+      </div>
+    </div>
+  </div>
+)
+
+let toastSet: ((s: string) => void) | null = null
+export const toast = (s: string) => toastSet?.(s)
+export const Toasts = () => {
+  const [msg, setMsg] = useState('')
+  useEffect(() => { toastSet = setMsg; return () => { toastSet = null } }, [])
+  useEffect(() => { if (msg) { const id = setTimeout(() => setMsg(''), 2600); return () => clearTimeout(id) } }, [msg])
+  return msg ? <div className="toast" role="status">{msg}</div> : null
+}
+
+export const Logo = ({ size = 56 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+    <rect width="64" height="64" rx="18" fill="#0B1220" />
+    <path d="M14 46V22a6 6 0 016-6h24a6 6 0 016 6v14a6 6 0 01-6 6H24l-10 8z" fill="#22D3EE" />
+    <path d="M23 35V23l14 12V23" fill="none" stroke="#0B1220" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="47" cy="17" r="5" fill="#F5B83D" />
+  </svg>
+)
+
+export const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`)

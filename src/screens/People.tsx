@@ -1,0 +1,219 @@
+import { useEffect, useState } from 'react'
+import { COUNTRIES, flag, guessCountry, type Country } from '../countries'
+import { fmtSeen, LANGS, setLang, t, useLang } from '../i18n'
+import { sb, shrink, uploadAvatar, useOnline, type ChatRow, type Member, type Profile } from '../sb'
+import { Avatar, Confirm, Header, Icon, toast } from '../ui'
+import { ProfileForm } from './Auth'
+import { chatName } from './ChatList'
+
+type Found = { id: string; name: string; avatar_url: string | null; phone: string }
+
+/** Phone number box with a country picker that looks a person up. */
+const Lookup = ({ onFound }: { onFound: (p: Found) => void }) => {
+  const [country, setCountry] = useState<Country>(guessCountry)
+  const [num, setNum] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [miss, setMiss] = useState(false)
+  const raw = num.trim()
+  const digits = raw.startsWith('+') ? raw.replace(/\D/g, '') : country.code + raw.replace(/\D/g, '').replace(/^0+/, '')
+  const find = async () => {
+    if (digits.length < 8) return
+    setBusy(true); setMiss(false)
+    const { data } = await sb.rpc('find_user', { p: digits })
+    setBusy(false)
+    const f = (data as Found[] | null)?.[0]
+    if (f) { onFound(f); setNum('') } else setMiss(true)
+  }
+  return (
+    <form className="form lookup" onSubmit={(e) => { e.preventDefault(); find() }}>
+      <label className="field">
+        <span>{t('findByPhone')}</span>
+        <div className="phone" dir="ltr">
+          <select aria-label={t('country')} value={country.iso} onChange={(e) => setCountry(COUNTRIES.find((c) => c.iso === e.target.value)!)}>
+            {COUNTRIES.map((c) => <option key={c.iso} value={c.iso}>{flag(c.iso)} +{c.code}</option>)}
+          </select>
+          <input id="lookup" type="tel" inputMode="tel" autoFocus value={num} onChange={(e) => { setNum(e.target.value); setMiss(false) }} placeholder="90 123 4567" />
+          <button className="btn" disabled={busy || digits.length < 8}>{busy ? '…' : t('find')}</button>
+        </div>
+      </label>
+      {miss && <p className="muted">{t('notFound')}</p>}
+    </form>
+  )
+}
+
+const Person = ({ p, right, onClick }: { p: { id: string; name: string; avatar_url: string | null; phone?: string | null }; right?: React.ReactNode; onClick?: () => void }) => (
+  <div className={`person${onClick ? ' tap' : ''}`} onClick={onClick}>
+    <Avatar name={p.name || '+' + p.phone} url={p.avatar_url} id={p.id} size={44} showOnline />
+    <div className="chat-m"><b className="ell">{p.name || '+' + p.phone}</b>{p.phone && <small className="muted" dir="ltr">+{p.phone}</small>}</div>
+    {right}
+  </div>
+)
+
+/** People I already have one-to-one chats with. */
+const known = (chats: ChatRow[]): Found[] =>
+  chats.filter((c) => !c.is_group && c.peer_id).map((c) => ({ id: c.peer_id!, name: c.peer_name || '', avatar_url: c.peer_avatar, phone: c.peer_phone || '' }))
+
+export const NewChat = ({ chats, onBack, onOpen }: { chats: ChatRow[]; onBack: () => void; onOpen: (id: string) => void }) => {
+  useLang()
+  const open = async (p: Found) => {
+    const { data, error } = await sb.rpc('open_direct', { other: p.id })
+    if (error) return toast(t('error'))
+    onOpen(data as string)
+  }
+  const ppl = known(chats)
+  return (
+    <section className="panel">
+      <Header title={t('newChat')} onBack={onBack} />
+      <div className="pad">
+        <Lookup onFound={open} />
+        {ppl.length > 0 && <h3>{t('people')}</h3>}
+        {ppl.map((p) => <Person key={p.id} p={p} onClick={() => open(p)} />)}
+      </div>
+    </section>
+  )
+}
+
+export const NewGroup = ({ chats, onBack, onOpen }: { chats: ChatRow[]; onBack: () => void; onOpen: (id: string) => void }) => {
+  useLang()
+  const [title, setTitle] = useState('')
+  const [picked, setPicked] = useState<Found[]>([])
+  const [busy, setBusy] = useState(false)
+  const ppl = [...picked, ...known(chats).filter((p) => !picked.some((x) => x.id === p.id))]
+  const toggle = (p: Found) => setPicked((xs) => (xs.some((x) => x.id === p.id) ? xs.filter((x) => x.id !== p.id) : [...xs, p]))
+  const create = async () => {
+    if (!title.trim() || busy) return
+    setBusy(true)
+    const { data, error } = await sb.rpc('create_group', { t: title.trim(), members: picked.map((p) => p.id) })
+    setBusy(false)
+    if (error) return toast(t('error'))
+    onOpen(data as string)
+  }
+  return (
+    <section className="panel">
+      <Header title={t('newGroup')} onBack={onBack} right={<button className="btn" disabled={!title.trim() || busy} onClick={create}>{t('create')}</button>} />
+      <div className="pad">
+        <label className="field">
+          <span>{t('groupName')}</span>
+          <input id="gname" value={title} maxLength={64} autoFocus onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <h3>{t('addPeople')}</h3>
+        <Lookup onFound={(p) => setPicked((xs) => (xs.some((x) => x.id === p.id) ? xs : [...xs, p]))} />
+        {ppl.map((p) => {
+          const on = picked.some((x) => x.id === p.id)
+          return <Person key={p.id} p={p} onClick={() => toggle(p)} right={<span className={`chk${on ? ' on' : ''}`} role="checkbox" aria-checked={on}>{on && <Icon n="check" size={16} />}</span>} />
+        })}
+      </div>
+    </section>
+  )
+}
+
+/** Contact or group details. */
+export const Info = ({ me, chat, chats, onBack, onLeft, onMessage }: { me: Profile; chat: ChatRow; chats: ChatRow[]; onBack: () => void; onLeft: () => void; onMessage: () => void }) => {
+  useLang()
+  const [members, setMembers] = useState<Member[]>([])
+  const [adding, setAdding] = useState(false)
+  const [ask, setAsk] = useState(false)
+  const [muted, setMuted] = useState(chat.muted)
+  const [title, setTitle] = useState(chat.title || '')
+  const load = () => sb.from('chat_members').select('user_id, role, last_read_at, profiles(*)').eq('chat_id', chat.id)
+    .then(({ data }) => data && setMembers(data as unknown as Member[]))
+  useEffect(() => { load() }, [chat.id])
+  const mine = members.find((m) => m.user_id === me.id)
+  const admin = chat.is_group && (mine?.role === 'owner' || mine?.role === 'admin')
+  const peer = chat.is_group ? null : members.find((m) => m.user_id !== me.id)?.profiles
+  const peerOn = useOnline(peer?.id)
+
+  const mute = async () => {
+    setMuted(!muted)
+    await sb.from('chat_members').update({ muted: !muted }).eq('chat_id', chat.id).eq('user_id', me.id)
+  }
+  const add = async (p: Found) => {
+    const { error } = await sb.rpc('add_members', { c: chat.id, members: [p.id] })
+    if (error) return toast(t('error'))
+    setAdding(false); load()
+  }
+  const kick = async (uid: string) => { await sb.from('chat_members').delete().eq('chat_id', chat.id).eq('user_id', uid); load() }
+  const leave = async () => { await sb.from('chat_members').delete().eq('chat_id', chat.id).eq('user_id', me.id); onLeft() }
+  const saveTitle = async () => { if (title.trim() && title !== chat.title) await sb.from('chats').update({ title: title.trim() }).eq('id', chat.id) }
+  const photo = async (f?: File) => {
+    if (!f) return
+    try {
+      const url = await uploadAvatar(me.id, await shrink(f, 512))
+      await sb.from('chats').update({ avatar_url: url }).eq('id', chat.id)
+    } catch { toast(t('error')) }
+  }
+
+  const name = chatName(chat)
+  return (
+    <section className="panel">
+      <Header title={chat.is_group ? t('people') : t('profile')} onBack={onBack} />
+      <div className="pad">
+        <div className="who">
+          {admin ? (
+            <label className="pic">
+              <Avatar name={name} url={chat.avatar_url} id={chat.id} size={104} group />
+              <input type="file" accept="image/*" hidden onChange={(e) => photo(e.target.files?.[0])} />
+            </label>
+          ) : <Avatar name={name} url={chat.is_group ? chat.avatar_url : peer?.avatar_url} id={chat.is_group ? chat.id : peer?.id} size={104} group={chat.is_group} />}
+          {admin ? <input className="title-in" value={title} maxLength={64} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} aria-label={t('groupName')} /> : <h2>{name}</h2>}
+          <p className="muted">
+            {chat.is_group ? t('members', { n: members.length }) : peerOn ? <span className="acc">{t('online')}</span> : peer ? fmtSeen(new Date(peer.last_seen)) : ''}
+          </p>
+        </div>
+        {peer && (
+          <div className="card">
+            {peer.phone && <div className="kv"><small>{t('phone')}</small><b dir="ltr">+{peer.phone}</b></div>}
+            {peer.bio && <div className="kv"><small>{t('bio')}</small><span dir="auto">{peer.bio}</span></div>}
+          </div>
+        )}
+        <div className="card">
+          {!chat.is_group && <button className="item" onClick={onMessage}><Icon n="send" /> {t('message')}</button>}
+          <button className="item" onClick={mute}><Icon n={muted ? 'bell' : 'bellOff'} /> {muted ? t('unmute') : t('mute')}</button>
+        </div>
+        {chat.is_group && (
+          <div className="card">
+            {admin && !adding && <button className="item acc" onClick={() => setAdding(true)}><Icon n="plus" /> {t('addMember')}</button>}
+            {adding && (
+              <>
+                <Lookup onFound={add} />
+                {known(chats).filter((p) => !members.some((m) => m.user_id === p.id)).map((p) => <Person key={p.id} p={p} onClick={() => add(p)} />)}
+              </>
+            )}
+            {members.map((m) => (
+              <Person key={m.user_id} p={{ ...m.profiles, name: m.user_id === me.id ? `${m.profiles.name} (${t('you')})` : m.profiles.name }}
+                right={<>
+                  {m.role !== 'member' && <small className="acc">{t(m.role as 'owner' | 'admin')}</small>}
+                  {admin && m.user_id !== me.id && m.role !== 'owner' && <button className="icon" onClick={() => kick(m.user_id)} aria-label={t('remove')}><Icon n="close" size={18} /></button>}
+                </>} />
+            ))}
+          </div>
+        )}
+        {chat.is_group && <div className="card"><button className="item danger" onClick={() => setAsk(true)}><Icon n="logout" /> {t('leaveGroup')}</button></div>}
+      </div>
+      {ask && <Confirm text={t('leaveConfirm')} ok={t('leaveGroup')} onOk={leave} onClose={() => setAsk(false)} />}
+    </section>
+  )
+}
+
+export const Settings = ({ me, onBack }: { me: Profile; onBack: () => void }) => {
+  const lang = useLang()
+  const [ask, setAsk] = useState(false)
+  return (
+    <section className="panel">
+      <Header title={t('settings')} onBack={onBack} />
+      <div className="pad">
+        <ProfileForm me={me} onDone={() => toast('✓')} />
+        {me.phone && <p className="muted center" dir="ltr">+{me.phone}</p>}
+        <div className="card">
+          <div className="item"><Icon n="globe" /> {t('language')}</div>
+          <div className="langs">
+            {LANGS.map((l) => <button key={l.id} className={lang === l.id ? 'on' : ''} onClick={() => setLang(l.id)}>{l.name}</button>)}
+          </div>
+        </div>
+        <div className="card"><button className="item danger" onClick={() => setAsk(true)}><Icon n="logout" /> {t('logout')}</button></div>
+        <p className="muted center small">Nuronchat · Nuronix</p>
+      </div>
+      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={() => sb.auth.signOut()} onClose={() => setAsk(false)} />}
+    </section>
+  )
+}
