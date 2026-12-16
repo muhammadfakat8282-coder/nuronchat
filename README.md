@@ -36,3 +36,10 @@ npm run dev
 - `src/screens/People.tsx`: new chat, new group, contact and group info, settings
 - `src/i18n.ts`: every interface string in six languages
 - `src/sb.ts`: Supabase client, session, presence, media links
+
+## Android app (PWABuilder)
+
+1. Open pwabuilder.com, enter the app's address and choose Android → Google Play.
+2. Package ID: `com.nuronchat.app`. Download the package and keep its signing key safe.
+3. Put the SHA-256 fingerprints from the package (and from Play Console → App signing) in
+   `public/.well-known/assetlinks.json`, then push: the app then opens without the browser bar.
