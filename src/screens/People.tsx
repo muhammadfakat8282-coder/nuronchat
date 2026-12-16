@@ -127,6 +127,22 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage }: { me: Profi
   const [askBlock, setAskBlock] = useState(false)
   const block = (on: boolean) => peer && setBlock(peer.id, on).catch(() => toast(t('error')))
 
+  // Invite link (admins of groups).
+  const [invite, setInvite] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (admin) sb.from('chats').select('invite').eq('id', chat.id).single().then(({ data }) => setInvite(data?.invite ?? null))
+  }, [admin, chat.id])
+  const link = invite ? `${location.origin}${import.meta.env.BASE_URL}?join=${invite}` : ''
+  const setLink = async (reset: boolean, off = false) => {
+    const { data, error } = await sb.rpc('group_invite', { c: chat.id, reset, off })
+    if (error) return toast(t('error'))
+    setInvite((data as string | null) ?? null)
+  }
+  const shareLink = async () => {
+    try { if (navigator.share) return await navigator.share({ title: chat.title || 'Nuronchat', url: link }) } catch { return }
+    try { await navigator.clipboard.writeText(link); toast(t('copied')) } catch { /* blocked */ }
+  }
+
   const mute = async () => {
     setMuted(!muted)
     await sb.from('chat_members').update({ muted: !muted }).eq('chat_id', chat.id).eq('user_id', me.id)
@@ -180,6 +196,22 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage }: { me: Profi
           {!chat.is_group && <button className="item" onClick={onMessage}><Icon n="send" /> {t('message')}</button>}
           <button className="item" onClick={mute}><Icon n={muted ? 'bell' : 'bellOff'} /> {muted ? t('unmute') : t('mute')}</button>
         </div>
+        {admin && invite !== undefined && (
+          <div className="card">
+            <div className="item"><Icon n="link" /> {t('inviteLink')}</div>
+            {invite ? (
+              <>
+                <p className="linkbox" dir="ltr">{link}</p>
+                <div className="row wrap pad-x">
+                  <button className="btn" onClick={shareLink}>{t('share')}</button>
+                  <button className="btn ghost" onClick={async () => { try { await navigator.clipboard.writeText(link); toast(t('copied')) } catch { /* blocked */ } }}>{t('copy')}</button>
+                  <button className="btn ghost" onClick={() => setLink(true)}>{t('newLink')}</button>
+                  <button className="btn ghost danger" onClick={() => setLink(false, true)}>{t('linkOff')}</button>
+                </div>
+              </>
+            ) : <button className="item acc" onClick={() => setLink(false)}><Icon n="plus" /> {t('makeLink')}</button>}
+          </div>
+        )}
         {chat.is_group && (
           <div className="card">
             {admin && !adding && <button className="item acc" onClick={() => setAdding(true)}><Icon n="plus" /> {t('addMember')}</button>}

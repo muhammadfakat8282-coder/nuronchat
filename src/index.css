@@ -286,3 +286,11 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .vbig .ic { fill: currentColor; margin-inline-start: 3px }
 .vdur { position: absolute; top: 8px; inset-inline-start: 8px; background: #0009; color: #fff; padding: 1px 7px; border-radius: 999px; font-size: 12px }
 .viewer video { max-width: 100%; max-height: 100%; border-radius: 8px; background: #000 }
+
+/* Invite links */
+.row.wrap { flex-wrap: wrap; gap: 6px }
+.btn.ghost.danger { background: transparent; color: var(--red) }
+.linkbox { margin: 0 12px 8px; padding: 10px 12px; border-radius: 12px; background: var(--bg); font-size: 14px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all }
+.join { display: grid; justify-items: center; gap: 6px; text-align: center }
+.join h3 { margin: 8px 0 0; font-size: 20px; color: var(--ink) }
+.join .row { margin-top: 10px; width: 100% }

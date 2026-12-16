@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { t, useLang } from './i18n'
 import { onPushOpen, refreshPush } from './push'
-import { loadBlocks, startPresence, useAuth, type Profile } from './sb'
+import { loadBlocks, sb, startPresence, useAuth, type Profile } from './sb'
 import { Login, Setup } from './screens/Auth'
 import { Chat } from './screens/Chat'
 import { ChatList, useChats } from './screens/ChatList'
 import { Info, NewChat, NewGroup, Settings } from './screens/People'
-import { Icon, Logo, Toasts } from './ui'
+import { Avatar, Icon, Logo, toast, Toasts } from './ui'
+
+// An invite link (?join=TOKEN) is kept until the person has signed in, then offered once.
+const JOIN = 'nuronchat:join'
+{
+  const tok = new URLSearchParams(location.search).get('join')
+  if (tok) {
+    try { localStorage.setItem(JOIN, tok) } catch { /* storage off */ }
+    history.replaceState(history.state, '', location.pathname)
+  }
+}
+type Invite = { id: string; title: string | null; avatar_url: string | null; members: number; joined: boolean }
 
 type View = { k: 'none' } | { k: 'chat'; id: string; at?: string } | { k: 'info'; id: string } | { k: 'new' } | { k: 'group' } | { k: 'settings' }
 
@@ -46,6 +57,28 @@ const Main = ({ me }: { me: Profile }) => {
   openRef.current = open
   useEffect(() => { refreshPush(); return onPushOpen((id) => openRef.current(id)) }, [me.id])
 
+  // A pending invite link: show the group and ask before joining.
+  const [inv, setInv] = useState<{ tok: string; info: Invite } | null>(null)
+  useEffect(() => {
+    let tok: string | null = null
+    try { tok = localStorage.getItem(JOIN); localStorage.removeItem(JOIN) } catch { /* storage off */ }
+    if (!tok) return
+    sb.rpc('invite_info', { tok }).then(({ data }) => {
+      const info = (data as Invite[] | null)?.[0]
+      if (!info) return toast(t('badLink'))
+      if (info.joined) { toast(t('alreadyIn')); openRef.current(info.id); return }
+      setInv({ tok: tok!, info })
+    })
+  }, [me.id])
+  const join = async () => {
+    if (!inv) return
+    const { data, error } = await sb.rpc('join_invite', { tok: inv.tok })
+    setInv(null)
+    if (error) return toast(t('badLink'))
+    await reload()
+    go({ k: 'chat', id: data as string })
+  }
+
   const unread = (chats || []).reduce((n, c) => n + (c.muted ? 0 : Number(c.unread)), 0)
   useEffect(() => { document.title = unread ? `(${unread}) Nuronchat` : 'Nuronchat' }, [unread])
 
@@ -71,6 +104,19 @@ const Main = ({ me }: { me: Profile }) => {
       <ChatList me={me} chats={chats} active={'id' in view ? view.id : null}
         onOpen={open} onNew={() => go({ k: 'new' })} onGroup={() => go({ k: 'group' })} onSettings={() => go({ k: 'settings' })} />
       <div className="pane">{pane}</div>
+      {inv && (
+        <div className="scrim" onClick={() => setInv(null)}>
+          <div className="dlg join" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <Avatar name={inv.info.title || ''} url={inv.info.avatar_url} id={inv.info.id} size={80} group />
+            <h3>{inv.info.title}</h3>
+            <p className="muted">{t('members', { n: inv.info.members })}</p>
+            <div className="row end">
+              <button className="btn ghost" onClick={() => setInv(null)}>{t('cancel')}</button>
+              <button className="btn" onClick={join}>{t('join')}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

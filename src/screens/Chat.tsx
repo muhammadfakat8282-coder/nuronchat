@@ -508,7 +508,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           const newDay = !prev || new Date(prev.created_at).toDateString() !== d.toDateString()
           const day = newDay && <div className="day"><span>{fmtDay(d)}</span></div>
           if (m.kind === 'system') return (
-            <Fragment key={m.id}>{day}<div className="day sys"><span>{t(m.body === 'added' ? 'sysAdded' : 'sysCreated', { n: who(m.sender_id) })}</span></div></Fragment>
+            <Fragment key={m.id}>{day}<div className="day sys"><span>{t(m.body === 'added' ? 'sysAdded' : m.body === 'joined' ? 'sysJoined' : 'sysCreated', { n: who(m.sender_id) })}</span></div></Fragment>
           )
           const mine = m.sender_id === me.id
           const first = newDay || !prev || prev.sender_id !== m.sender_id || prev.kind === 'system'
