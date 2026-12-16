@@ -34,10 +34,14 @@ Note: new projects grant nothing to service_role either; 0003 grants what the fu
 
 Done (session 2, features): chat history quotes of unloaded messages + jump back to them; voice messages
 (migration 0004: kind 'voice' + duration; MediaRecorder webm/opus or mp4 on Safari; player in Chat.tsx; push text).
-Owner agreed order of remaining features: (2) reactions + forward, (5) block user, then delete for everyone / delete
-chat, search in messages, video, group invite links, view profile + big photo. Android/PWABuilder comes last.
+Also done: reactions (table reactions, one per person, un-react = emoji null so realtime UPDATE carries it),
+forwarding (messages.fwd label, storage copy into the target chat folder), blocking (table blocks, blocked_in() in the
+messages insert policy; one-to-one chats only). Migrations 0005, 0006.
 
-Next:
-1. Reactions (👍❤️😂…) and forwarding messages.
-2. Block a user.
-3. Then the rest of the list above. Owner still to test push on a real device. Real SMS provider before launch.
+Next (order agreed with the owner; Android/PWABuilder comes last):
+1. Delete for everyone (exists for own messages) + delete/clear a whole chat.
+2. Search inside messages.
+3. Video messages with preview.
+4. Group invite links.
+5. View a profile and its photo full size.
+Owner still to test push on a real device. Real SMS provider before public launch.
