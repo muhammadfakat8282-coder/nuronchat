@@ -70,7 +70,28 @@ const Voice = ({ m }: { m: Message }) => {
 /** The best format this browser can record: Opus in WebM (Chrome, Firefox), else AAC in MP4 (Safari). */
 const recMime = () => ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find((x) => MediaRecorder.isTypeSupported?.(x)) || ''
 
-export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow; onBack: () => void; onInfo: () => void }) => {
+const setReact = (all: Record<string, Record<string, string>>, msg: string, user: string, emoji: string | null) => {
+  const cur = { ...(all[msg] || {}) }
+  if (emoji) cur[user] = emoji
+  else delete cur[user]
+  return { ...all, [msg]: cur }
+}
+
+/** Reaction counts under a message; tapping one adds or takes back mine. */
+const Chips = ({ all, mine, onTap }: { all: Record<string, string>; mine?: string; onTap: (e: string) => void }) => {
+  const counts = new Map<string, number>()
+  for (const e of Object.values(all)) counts.set(e, (counts.get(e) || 0) + 1)
+  if (!counts.size) return null
+  return (
+    <div className="chips">
+      {[...counts].map(([e, n]) => <button key={e} className={mine === e ? 'on' : ''} onClick={() => onTap(e)}>{e}{n > 1 && <small>{n}</small>}</button>)}
+    </div>
+  )
+}
+
+export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👎']
+
+export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile; chat: ChatRow; chats: ChatRow[]; onOpen: (id: string) => void; onBack: () => void; onInfo: () => void }) => {
   useLang()
   const [msgs, setMsgs] = useState<Message[]>([])
   const [members, setMembers] = useState<Member[]>([])
@@ -86,6 +107,10 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
   // Messages quoted by replies but not loaded yet, and a message we are scrolling back to.
   const [refs, setRefs] = useState<Map<string, Message>>(new Map())
   const [want, setWant] = useState<string | null>(null)
+  // Reactions: message id -> person -> emoji.
+  const [reacts, setReacts] = useState<Record<string, Record<string, string>>>({})
+  const asked = useRef(new Set<string>())
+  const [fwdMsg, setFwdMsg] = useState<Message | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const chan = useRef<ReturnType<typeof sb.channel> | null>(null)
@@ -104,7 +129,7 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
   // Load members and the latest page, then follow changes live.
   useEffect(() => {
     let live = true
-    setMsgs([]); setRefs(new Map()); setWant(null); setMore(true); setLoading(true); setReply(null); setEditing(null); setTypers({}); stick.current = true
+    setMsgs([]); setRefs(new Map()); setReacts({}); asked.current = new Set(); setWant(null); setMore(true); setLoading(true); setReply(null); setEditing(null); setTypers({}); stick.current = true
     const loadMembers = () => sb.from('chat_members').select('user_id, role, last_read_at, profiles(*)').eq('chat_id', chat.id)
       .then(({ data }) => { if (live && data) setMembers(data as unknown as Member[]) })
     loadMembers()
@@ -125,6 +150,10 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_members', filter: f }, ({ new: r }) =>
         setMembers((ms) => ms.map((x) => (x.user_id === r.user_id ? { ...x, last_read_at: r.last_read_at } : x))))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_members', filter: f }, (e) => { if (e.eventType !== 'UPDATE') loadMembers() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reactions', filter: f }, ({ new: r }) => {
+        const x = r as { message_id: string; user_id: string; emoji: string | null }
+        if (x.message_id) setReacts((all) => setReact(all, x.message_id, x.user_id, x.emoji))
+      })
       .on('broadcast', { event: 'typing' }, ({ payload }) => setTypers((ty) => ({ ...ty, [payload.id]: Date.now() })))
       .subscribe()
     chan.current = ch
@@ -176,6 +205,42 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
     setMsgs((xs) => [...((data || []).reverse() as Message[]), ...xs])
     setMore((data || []).length === PAGE); setLoading(false)
   }
+  // Reactions of loaded messages, fetched once per message.
+  useEffect(() => {
+    const ids = msgs.filter((m) => !m.pending && m.kind !== 'system' && !asked.current.has(m.id)).map((m) => m.id)
+    if (!ids.length) return
+    ids.forEach((id) => asked.current.add(id))
+    sb.from('reactions').select('message_id, user_id, emoji').in('message_id', ids).not('emoji', 'is', null).then(({ data }) => {
+      if (data?.length) setReacts((all) => data.reduce((a, x) => setReact(a, x.message_id, x.user_id, x.emoji), all))
+    })
+  }, [msgs])
+  const react = async (m: Message, emoji: string) => {
+    const next = reacts[m.id]?.[me.id] === emoji ? null : emoji
+    setReacts((all) => setReact(all, m.id, me.id, next))
+    const { error } = await sb.from('reactions').upsert({ message_id: m.id, user_id: me.id, chat_id: chat.id, emoji: next }, { onConflict: 'message_id,user_id' })
+    if (error) toast(t('error'))
+  }
+
+  // Forward: copy the message (and its file, into the other chat's folder) as mine, labelled with the original sender.
+  const forward = async (m: Message, to: string) => {
+    setFwdMsg(null)
+    const id = uuid()
+    let media_path: string | null = null
+    if (m.media_path) {
+      media_path = `${to}/${id}.${m.media_path.split('.').pop()}`
+      const { error } = await sb.storage.from('media').copy(m.media_path, media_path)
+      if (error) return toast(t('error'))
+    }
+    const fwd = m.fwd || (m.sender_id === me.id ? me.name : byId.get(m.sender_id || '')?.name) || null
+    const { error } = await sb.from('messages').insert({
+      id, chat_id: to, sender_id: me.id, kind: m.kind, body: m.body, media_path, media_name: m.media_name, media_size: m.media_size,
+      duration: m.duration ?? null, fwd,
+    })
+    if (error) return toast(t('error'))
+    toast(t('forwarded'))
+    if (to !== chat.id) onOpen(to)
+  }
+
   const toBottom = () => { stick.current = true; scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }) }
 
   const typing = () => {
@@ -356,6 +421,7 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
                 {chat.is_group && !mine && (first ? <Avatar name={who(m.sender_id)} url={byId.get(m.sender_id || '')?.avatar_url} id={m.sender_id} size={32} /> : <span className="av-sp" />)}
                 <div className={`bub${m.kind === 'image' && !m.deleted ? ' pic' : ''}${m.deleted ? ' gone' : ''}`}>
                   {chat.is_group && !mine && first && <b className="from">{who(m.sender_id)}</b>}
+                  {m.fwd && !m.deleted && <small className="fwd"><Icon n="fwd" size={14} /> {t('fwdFrom', { n: m.fwd })}</small>}
                   {r && !m.deleted && (
                     <button className="quote" onClick={() => jump(r.id)}>
                       <b>{who(r.sender_id)}</b>
@@ -369,6 +435,7 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
                       {m.kind !== 'file' && m.kind !== 'voice' && m.body && <p dir="auto"><Linked s={m.body} /></p>}
                     </>
                   )}
+                  {!m.deleted && reacts[m.id] && <Chips mine={reacts[m.id][me.id]} all={reacts[m.id]} onTap={(e) => react(m, e)} />}
                   <span className="meta">
                     {m.edited_at && !m.deleted && <em>{t('edited')}</em>}
                     {fmtTime(d)}
@@ -426,10 +493,31 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
       {menu && (
         <div className="scrim clear" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null) }}>
           <div className="ctxmenu" style={{ left: Math.min(menu.x, innerWidth - 200), top: Math.min(menu.y, innerHeight - 220) }} onClick={(e) => e.stopPropagation()}>
+            <div className="reacts">
+              {REACTIONS.map((e) => <button key={e} className={reacts[menu.m.id]?.[me.id] === e ? 'on' : ''} onClick={() => { react(menu.m, e); setMenu(null) }}>{e}</button>)}
+            </div>
             <button onClick={() => { setReply(menu.m); setEditing(null); setMenu(null); input.current?.focus() }}><Icon n="reply" size={18} /> {t('reply')}</button>
+            <button onClick={() => { setFwdMsg(menu.m); setMenu(null) }}><Icon n="fwd" size={18} /> {t('forward')}</button>
             {menu.m.body && menu.m.kind !== 'file' && <button onClick={() => { copy(menu.m); setMenu(null) }}><Icon n="copy" size={18} /> {t('copy')}</button>}
             {menu.m.sender_id === me.id && menu.m.kind === 'text' && <button onClick={() => { setEditing(menu.m); setReply(null); setText(menu.m.body); setMenu(null); input.current?.focus() }}><Icon n="edit" size={18} /> {t('edit')}</button>}
             {menu.m.sender_id === me.id && <button className="danger" onClick={() => { remove(menu.m); setMenu(null) }}><Icon n="trash" size={18} /> {t('del')}</button>}
+          </div>
+        </div>
+      )}
+
+      {fwdMsg && (
+        <div className="scrim" onClick={() => setFwdMsg(null)}>
+          <div className="dlg pick" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <h3>{t('forwardTo')}</h3>
+            <div className="pick-l">
+              {chats.map((c) => (
+                <button key={c.id} className="person tap" onClick={() => forward(fwdMsg, c.id)}>
+                  <Avatar name={chatName(c)} url={c.is_group ? c.avatar_url : c.peer_avatar} id={c.is_group ? c.id : c.peer_id} size={40} group={c.is_group} />
+                  <b className="ell">{chatName(c)}</b>
+                </button>
+              ))}
+            </div>
+            <div className="row end"><button className="btn ghost" onClick={() => setFwdMsg(null)}>{t('cancel')}</button></div>
           </div>
         </div>
       )}

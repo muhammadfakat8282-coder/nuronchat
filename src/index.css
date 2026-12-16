@@ -252,3 +252,20 @@ button.item:disabled { opacity: .6 }
 .rec-t { font-variant-numeric: tabular-nums; font-weight: 600 }
 .rec-l { flex: 1 }
 @keyframes blink { 50% { opacity: .2 } }
+
+/* Reactions and forwarding */
+.reacts { display: flex; gap: 2px; padding: 2px 2px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px }
+.ctxmenu .reacts button { font-size: 22px; width: 36px; height: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; transition: transform .1s }
+.ctxmenu .reacts button:hover { transform: scale(1.2) }
+.ctxmenu .reacts button.on { background: color-mix(in srgb, var(--acc) 22%, transparent) }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px }
+.bub.pic .chips { margin: 4px 6px }
+.chips button { display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 8px; border-radius: 13px; font-size: 15px; background: color-mix(in srgb, var(--acc) 12%, transparent); border: 1px solid transparent }
+.chips button.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 22%, transparent) }
+.chips small { font-size: 12.5px; color: var(--ink); font-weight: 600 }
+.fwd { display: flex; align-items: center; gap: 4px; color: var(--acc); font-size: 13px; margin-bottom: 2px }
+.bub.pic .fwd { margin: 4px 8px }
+.dlg.pick h3 { margin: 0 0 8px }
+.pick-l { max-height: 55vh; overflow-y: auto; margin: 0 -8px 8px; display: grid }
+.pick-l .person { width: 100%; text-align: start; border-radius: 12px; padding: 6px 8px }
+.pick-l .person:hover { background: var(--card) }
