@@ -137,6 +137,12 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage }: { me: Profi
     setAdding(false); load()
   }
   const kick = async (uid: string) => { await sb.from('chat_members').delete().eq('chat_id', chat.id).eq('user_id', uid); load() }
+  const [askClear, setAskClear] = useState(false)
+  const clear = async () => {
+    const { error } = await sb.from('chat_members').update({ cleared_at: new Date().toISOString() }).eq('chat_id', chat.id).eq('user_id', me.id)
+    if (error) return toast(t('error'))
+    onLeft()
+  }
   const leave = async () => { await sb.from('chat_members').delete().eq('chat_id', chat.id).eq('user_id', me.id); onLeft() }
   const saveTitle = async () => { if (title.trim() && title !== chat.title) await sb.from('chats').update({ title: title.trim() }).eq('id', chat.id) }
   const photo = async (f?: File) => {
@@ -200,7 +206,11 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage }: { me: Profi
           </div>
         )}
         {askBlock && peer && <Confirm text={t('blockConfirm', { n: peer.name || '+' + peer.phone })} ok={t('block')} onOk={() => block(true)} onClose={() => setAskBlock(false)} />}
-        {chat.is_group && <div className="card"><button className="item danger" onClick={() => setAsk(true)}><Icon n="logout" /> {t('leaveGroup')}</button></div>}
+        <div className="card">
+          <button className="item danger" onClick={() => setAskClear(true)}><Icon n="trash" /> {t('deleteChat')}</button>
+          {chat.is_group && <button className="item danger" onClick={() => setAsk(true)}><Icon n="logout" /> {t('leaveGroup')}</button>}
+        </div>
+        {askClear && <Confirm text={t('deleteChatConfirm')} ok={t('del')} onOk={clear} onClose={() => setAskClear(false)} />}
       </div>
       {ask && <Confirm text={t('leaveConfirm')} ok={t('leaveGroup')} onOk={leave} onClose={() => setAsk(false)} />}
     </section>

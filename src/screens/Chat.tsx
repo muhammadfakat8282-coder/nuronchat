@@ -117,6 +117,7 @@ export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile;
   const lastTyped = useRef(0)
   const stick = useRef(true)
   const prevHeight = useRef(0)
+  const cleared = useRef('1970-01-01T00:00:00Z')
   const [rec, setRec] = useState<number | null>(null)
   const [now, setNow] = useState(0)
   const recRef = useRef<{ mr: MediaRecorder; chunks: Blob[]; stream: MediaStream; at: number; keep: boolean } | null>(null)
@@ -124,6 +125,8 @@ export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile;
   const byId = useMemo(() => new Map(members.map((m) => [m.user_id, m.profiles])), [members])
   const peer = chat.is_group ? null : members.find((m) => m.user_id !== me.id)
   const peerOnline = useOnline(peer?.user_id)
+  const myRole = members.find((m) => m.user_id === me.id)?.role
+  const canDelete = (m: Message) => m.sender_id === me.id || (chat.is_group && (myRole === 'owner' || myRole === 'admin'))
   const iBlocked = useBlocked(chat.is_group ? null : chat.peer_id)
   const name = chatName(chat)
 
@@ -134,7 +137,12 @@ export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile;
     const loadMembers = () => sb.from('chat_members').select('user_id, role, last_read_at, profiles(*)').eq('chat_id', chat.id)
       .then(({ data }) => { if (live && data) setMembers(data as unknown as Member[]) })
     loadMembers()
-    sb.from('messages').select('*').eq('chat_id', chat.id).order('created_at', { ascending: false }).limit(PAGE)
+    // Messages from before I deleted the chat stay hidden.
+    sb.from('chat_members').select('cleared_at').eq('chat_id', chat.id).eq('user_id', me.id).maybeSingle()
+      .then(({ data: mine }) => {
+        cleared.current = mine?.cleared_at || '1970-01-01T00:00:00Z'
+        return sb.from('messages').select('*').eq('chat_id', chat.id).gt('created_at', cleared.current).order('created_at', { ascending: false }).limit(PAGE)
+      })
       .then(({ data }) => {
         if (!live) return
         setMsgs((data || []).reverse() as Message[]); setMore((data || []).length === PAGE); setLoading(false)
@@ -200,7 +208,7 @@ export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile;
   const older = async () => {
     if (!msgs.length || loading) return
     setLoading(true)
-    const { data } = await sb.from('messages').select('*').eq('chat_id', chat.id).lt('created_at', msgs[0].created_at)
+    const { data } = await sb.from('messages').select('*').eq('chat_id', chat.id).lt('created_at', msgs[0].created_at).gt('created_at', cleared.current)
       .order('created_at', { ascending: false }).limit(PAGE)
     prevHeight.current = scroller.current?.scrollHeight || 0
     setMsgs((xs) => [...((data || []).reverse() as Message[]), ...xs])
@@ -506,7 +514,7 @@ export const Chat = ({ me, chat, chats, onOpen, onBack, onInfo }: { me: Profile;
             <button onClick={() => { setFwdMsg(menu.m); setMenu(null) }}><Icon n="fwd" size={18} /> {t('forward')}</button>
             {menu.m.body && menu.m.kind !== 'file' && <button onClick={() => { copy(menu.m); setMenu(null) }}><Icon n="copy" size={18} /> {t('copy')}</button>}
             {menu.m.sender_id === me.id && menu.m.kind === 'text' && <button onClick={() => { setEditing(menu.m); setReply(null); setText(menu.m.body); setMenu(null); input.current?.focus() }}><Icon n="edit" size={18} /> {t('edit')}</button>}
-            {menu.m.sender_id === me.id && <button className="danger" onClick={() => { remove(menu.m); setMenu(null) }}><Icon n="trash" size={18} /> {t('del')}</button>}
+            {canDelete(menu.m) && <button className="danger" onClick={() => { remove(menu.m); setMenu(null) }}><Icon n="trash" size={18} /> {t('del')}</button>}
           </div>
         </div>
       )}
