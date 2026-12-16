@@ -224,3 +224,16 @@ button.item:hover { background: color-mix(in srgb, var(--ink) 6%, transparent) }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 @media (min-width: 761px) { .chatv .bar > .flip { display: none } }
+
+/* Notifications */
+.banner { display: flex; gap: 12px; align-items: center; margin: 0 12px 8px; padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--acc) 12%, var(--card)) }
+.banner > svg { color: var(--acc); flex: none }
+.banner p { margin: 0; flex: 1; line-height: 1.35 }
+.banner small { color: var(--mut) }
+.banner-b { display: grid; gap: 4px; justify-items: center }
+.tgl { width: 44px; height: 26px; border-radius: 13px; background: color-mix(in srgb, var(--ink) 20%, transparent); position: relative; transition: background .2s; flex: none }
+.tgl::after { content: ''; position: absolute; top: 3px; inset-inline-start: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: inset-inline-start .2s }
+.tgl.on { background: var(--acc) }
+.tgl.on::after { inset-inline-start: 21px }
+.pad-x { padding: 0 12px 8px; margin: 0 }
+button.item:disabled { opacity: .6 }

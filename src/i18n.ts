@@ -91,6 +91,14 @@ const en = {
   sending: 'Sending…',
   people: 'People',
   open: 'Open',
+  notif: 'Notifications',
+  notifOn: 'Turn on notifications',
+  notifHint: 'Know when a new message arrives.',
+  notifBlocked: 'Notifications are blocked. Allow them in your browser settings.',
+  notifIos: 'For notifications on iPhone: Share → Add to Home Screen, then open Nuronchat from there.',
+  later: 'Later',
+  on: 'On',
+  off: 'Off',
 }
 type Dict = typeof en
 
@@ -175,6 +183,14 @@ const ru: Dict = {
   sending: 'Отправка…',
   people: 'Люди',
   open: 'Открыть',
+  notif: 'Уведомления',
+  notifOn: 'Включить уведомления',
+  notifHint: 'Узнавайте о новых сообщениях сразу.',
+  notifBlocked: 'Уведомления заблокированы. Разрешите их в настройках браузера.',
+  notifIos: 'Для уведомлений на iPhone: Поделиться → На экран «Домой», затем откройте Nuronchat оттуда.',
+  later: 'Позже',
+  on: 'Вкл.',
+  off: 'Выкл.',
 }
 
 const tg: Dict = {
@@ -258,6 +274,14 @@ const tg: Dict = {
   sending: 'Фиристода мешавад…',
   people: 'Одамон',
   open: 'Кушодан',
+  notif: 'Огоҳиномаҳо',
+  notifOn: 'Огоҳиномаҳоро фаъол кунед',
+  notifHint: 'Аз паёмҳои нав дарҳол огоҳ шавед.',
+  notifBlocked: 'Огоҳиномаҳо манъ шудаанд. Онҳоро дар танзимоти браузер иҷозат диҳед.',
+  notifIos: 'Барои огоҳинома дар iPhone: Мубодила → Ба экрани асосӣ, баъд Nuronchat-ро аз он ҷо кушоед.',
+  later: 'Баъдтар',
+  on: 'Фаъол',
+  off: 'Хомӯш',
 }
 
 const fa: Dict = {
@@ -341,6 +365,14 @@ const fa: Dict = {
   sending: 'در حال ارسال…',
   people: 'افراد',
   open: 'باز کردن',
+  notif: 'اعلان\u200cها',
+  notifOn: 'روشن کردن اعلان\u200cها',
+  notifHint: 'وقتی پیام تازه می\u200cرسد باخبر شوید.',
+  notifBlocked: 'اعلان\u200cها مسدود شده\u200cاند. در تنظیمات مرورگر اجازه دهید.',
+  notifIos: 'برای اعلان در آیفون: اشتراک\u200cگذاری ← افزودن به صفحه اصلی، سپس Nuronchat را از آنجا باز کنید.',
+  later: 'بعداً',
+  on: 'روشن',
+  off: 'خاموش',
 }
 
 const ar: Dict = {
@@ -424,6 +456,14 @@ const ar: Dict = {
   sending: 'جارٍ الإرسال…',
   people: 'الأشخاص',
   open: 'فتح',
+  notif: 'الإشعارات',
+  notifOn: 'تفعيل الإشعارات',
+  notifHint: 'اعرف فور وصول رسالة جديدة.',
+  notifBlocked: 'الإشعارات محظورة. اسمح بها من إعدادات المتصفح.',
+  notifIos: 'للإشعارات على iPhone: مشاركة ← إضافة إلى الشاشة الرئيسية، ثم افتح Nuronchat من هناك.',
+  later: 'لاحقًا',
+  on: 'مفعّل',
+  off: 'متوقف',
 }
 
 const tr: Dict = {
@@ -507,6 +547,14 @@ const tr: Dict = {
   sending: 'Gönderiliyor…',
   people: 'Kişiler',
   open: 'Aç',
+  notif: 'Bildirimler',
+  notifOn: 'Bildirimleri aç',
+  notifHint: 'Yeni mesaj gelince hemen haberin olsun.',
+  notifBlocked: 'Bildirimler engellendi. Tarayıcı ayarlarından izin verin.',
+  notifIos: 'iPhone’da bildirim için: Paylaş → Ana Ekrana Ekle, sonra Nuronchat’i oradan açın.',
+  later: 'Sonra',
+  on: 'Açık',
+  off: 'Kapalı',
 }
 
 const dicts: Record<Lang, Dict> = { en, ru, tg, fa, ar, tr }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { COUNTRIES, flag, guessCountry, type Country } from '../countries'
 import { fmtSeen, LANGS, setLang, t, useLang } from '../i18n'
+import { disablePush, enablePush, pushState, refreshPush, type PushState } from '../push'
 import { sb, shrink, uploadAvatar, useOnline, type ChatRow, type Member, type Profile } from '../sb'
 import { Avatar, Confirm, Header, Icon, toast } from '../ui'
 import { ProfileForm } from './Auth'
@@ -198,6 +199,14 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage }: { me: Profi
 export const Settings = ({ me, onBack }: { me: Profile; onBack: () => void }) => {
   const lang = useLang()
   const [ask, setAsk] = useState(false)
+  const [push, setPush] = useState<PushState>(pushState)
+  const [pBusy, setPBusy] = useState(false)
+  const flip = async () => {
+    setPBusy(true)
+    try { setPush(push === 'on' ? await disablePush() : await enablePush()) } catch { toast(t('error')) }
+    setPBusy(false)
+  }
+  useEffect(() => { if (push === 'on') refreshPush() }, [lang])
   return (
     <section className="panel">
       <Header title={t('settings')} onBack={onBack} />
@@ -210,10 +219,18 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack: () => void }) =>
             {LANGS.map((l) => <button key={l.id} className={lang === l.id ? 'on' : ''} onClick={() => setLang(l.id)}>{l.name}</button>)}
           </div>
         </div>
+        <div className="card">
+          <button className="item" onClick={flip} disabled={pBusy || push === 'denied' || push === 'unsupported' || push === 'ios'} role="switch" aria-checked={push === 'on'}>
+            <Icon n={push === 'on' ? 'bell' : 'bellOff'} /> <span style={{ flex: 1 }}>{t('notif')}</span>
+            <span className={`tgl${push === 'on' ? ' on' : ''}`} aria-hidden="true" />
+          </button>
+          {push === 'denied' && <p className="muted small pad-x">{t('notifBlocked')}</p>}
+          {push === 'ios' && <p className="muted small pad-x">{t('notifIos')}</p>}
+        </div>
         <div className="card"><button className="item danger" onClick={() => setAsk(true)}><Icon n="logout" /> {t('logout')}</button></div>
         <p className="muted center small">Nuronchat · Nuronix</p>
       </div>
-      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={() => sb.auth.signOut()} onClose={() => setAsk(false)} />}
+      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); await sb.auth.signOut() }} onClose={() => setAsk(false)} />}
     </section>
   )
 }

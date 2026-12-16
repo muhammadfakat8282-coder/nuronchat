@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { t, useLang } from './i18n'
+import { onPushOpen, refreshPush } from './push'
 import { startPresence, useAuth, type Profile } from './sb'
 import { Login, Setup } from './screens/Auth'
 import { Chat } from './screens/Chat'
@@ -38,6 +39,11 @@ const Main = ({ me }: { me: Profile }) => {
     if (!chats?.some((c) => c.id === id)) await reload()
     go({ k: 'chat', id })
   }
+
+  // Tapping a notification opens its chat.
+  const openRef = useRef(open)
+  openRef.current = open
+  useEffect(() => { refreshPush(); return onPushOpen((id) => openRef.current(id)) }, [me.id])
 
   const unread = (chats || []).reduce((n, c) => n + (c.muted ? 0 : Number(c.unread)), 0)
   useEffect(() => { document.title = unread ? `(${unread}) Nuronchat` : 'Nuronchat' }, [unread])

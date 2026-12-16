@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fmtShort, t, useLang } from '../i18n'
+import { enablePush, pushState } from '../push'
 import { sb, type ChatRow, type Profile } from '../sb'
 import { Avatar, Icon, Ticks } from '../ui'
 
@@ -46,6 +47,13 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
   useLang()
   const [q, setQ] = useState('')
   const [menu, setMenu] = useState(false)
+  const [ask, setAsk] = useState(() => {
+    try { if (localStorage.getItem('nuronchat:pushAsk')) return false } catch { /* storage off */ }
+    const s = pushState()
+    return s === 'default' || s === 'ios'
+  })
+  const later = () => { setAsk(false); try { localStorage.setItem('nuronchat:pushAsk', '1') } catch { /* storage off */ } }
+  const ios = ask && pushState() === 'ios'
   const list = (chats || []).filter((c) => !q || chatName(c).toLowerCase().includes(q.toLowerCase()) || (c.peer_phone || '').includes(q.replace(/\D/g, '') || '¤'))
   return (
     <section className="list">
@@ -59,6 +67,16 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
         <Icon n="search" size={18} />
         <input id="q" type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
       </label>
+      {ask && (
+        <div className="banner">
+          <Icon n="bell" />
+          <p><b>{t('notifOn')}</b><br /><small>{ios ? t('notifIos') : t('notifHint')}</small></p>
+          <div className="banner-b">
+            {!ios && <button className="btn" onClick={() => enablePush().then(later, later)}>{t('on')}</button>}
+            <button className="link" onClick={later}>{t('later')}</button>
+          </div>
+        </div>
+      )}
       <div className="rows">
         {chats === null && [0, 1, 2, 3].map((i) => <div key={i} className="chat sk"><span className="av" /><div><i /><i /></div></div>)}
         {chats?.length === 0 && (
