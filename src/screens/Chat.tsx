@@ -29,6 +29,47 @@ const Media = ({ m, onOpen }: { m: Message; onOpen: (src: string) => void }) => 
   )
 }
 
+const fmtDur = (sec: number) => { const n = Math.max(0, Math.round(sec)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` }
+
+/** What a message is, in one short line (quotes, reply bar). */
+const snippet = (m: Message) => (m.deleted ? t('deleted') : m.kind === 'image' ? t('photo') : m.kind === 'voice' ? `🎤 ${t('voice')}` : m.kind === 'file' ? m.media_name || t('file') : m.body)
+
+// Only one voice message plays at a time.
+let playing: HTMLAudioElement | null = null
+
+const Voice = ({ m }: { m: Message }) => {
+  const [src, setSrc] = useState(m.localUrl || '')
+  useEffect(() => { if (!m.localUrl && m.media_path) mediaUrl(m.media_path).then(setSrc).catch(() => {}) }, [m.media_path, m.localUrl])
+  const a = useRef<HTMLAudioElement>(null)
+  const [on, setOn] = useState(false)
+  const [pos, setPos] = useState(0)
+  const dur = m.duration || 0
+  const toggle = () => {
+    const el = a.current
+    if (!el) return
+    if (el.paused) { if (playing && playing !== el) playing.pause(); playing = el; el.play().catch(() => {}) } else el.pause()
+  }
+  const seek = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = a.current
+    if (!el || !dur) return
+    const r = e.currentTarget.getBoundingClientRect()
+    el.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dur
+    setPos(el.currentTime)
+  }
+  return (
+    <div className="voice">
+      <button className="vplay" onClick={toggle} disabled={!src} aria-label={on ? 'pause' : 'play'}><Icon n={on ? 'pause' : 'play'} /></button>
+      <div className="vbar" dir="ltr" onPointerDown={seek}><i style={{ width: `${dur ? Math.min(100, (pos / dur) * 100) : 0}%` }} /></div>
+      <small>{fmtDur(on || pos ? pos : dur)}</small>
+      {src && <audio ref={a} src={src} preload="metadata" onPlay={() => setOn(true)} onPause={() => setOn(false)}
+        onEnded={() => { setOn(false); setPos(0) }} onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)} />}
+    </div>
+  )
+}
+
+/** The best format this browser can record: Opus in WebM (Chrome, Firefox), else AAC in MP4 (Safari). */
+const recMime = () => ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find((x) => MediaRecorder.isTypeSupported?.(x)) || ''
+
 export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow; onBack: () => void; onInfo: () => void }) => {
   useLang()
   const [msgs, setMsgs] = useState<Message[]>([])
@@ -51,6 +92,9 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
   const lastTyped = useRef(0)
   const stick = useRef(true)
   const prevHeight = useRef(0)
+  const [rec, setRec] = useState<number | null>(null)
+  const [now, setNow] = useState(0)
+  const recRef = useRef<{ mr: MediaRecorder; chunks: Blob[]; stream: MediaStream; at: number; keep: boolean } | null>(null)
 
   const byId = useMemo(() => new Map(members.map((m) => [m.user_id, m.profiles])), [members])
   const peer = chat.is_group ? null : members.find((m) => m.user_id !== me.id)
@@ -188,6 +232,52 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
     }
   }
 
+  // Voice: tap the mic to record, then send or throw away. Stops by itself at 5 minutes.
+  const sendVoice = async (blob: Blob, sec: number) => {
+    if (sec < 0.7 || !blob.size) return
+    const id = uuid()
+    const type = blob.type.split(';')[0] || 'audio/webm'
+    const path = `${chat.id}/${id}.${type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm'}`
+    const m: Message = { ...base(), id, kind: 'voice', body: '', media_path: path, media_name: null, media_size: blob.size, duration: Math.min(600, Math.round(sec * 10) / 10), localUrl: URL.createObjectURL(blob) }
+    setReply(null)
+    stick.current = true
+    setMsgs((xs) => [...xs, m])
+    const up = await sb.storage.from('media').upload(path, blob, { contentType: type })
+    if (up.error) { setMsgs((xs) => xs.map((x) => (x.id === id ? { ...x, pending: false, failed: true } : x))); return }
+    setMsgs((xs) => xs.filter((x) => x.id !== id))
+    await insert(m)
+  }
+  const startRec = async () => {
+    if (recRef.current) return
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast(t('micDenied'))
+    let stream: MediaStream
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }) } catch { return toast(t('micDenied')) }
+    const mime = recMime()
+    const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined)
+    const r = { mr, chunks: [] as Blob[], stream, at: Date.now(), keep: false }
+    mr.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data) }
+    mr.onstop = () => {
+      stream.getTracks().forEach((x) => x.stop())
+      if (r.keep) sendVoice(new Blob(r.chunks, { type: mr.mimeType || mime || 'audio/webm' }), (Date.now() - r.at) / 1000)
+    }
+    mr.start(250)
+    recRef.current = r
+    setRec(r.at); setNow(Date.now())
+  }
+  const stopRec = (keep: boolean) => {
+    const r = recRef.current
+    if (!r) return
+    r.keep = keep; recRef.current = null; setRec(null)
+    if (r.mr.state !== 'inactive') r.mr.stop()
+  }
+  useEffect(() => {
+    if (rec === null) return
+    const id = setInterval(() => { setNow(Date.now()); if (Date.now() - rec > 300000) stopRec(true) }, 250)
+    return () => clearInterval(id)
+  }, [rec])
+  // Leaving the chat throws an unfinished recording away.
+  useEffect(() => () => stopRec(false), [chat.id])
+
   const retry = (m: Message) => { setMsgs((xs) => xs.filter((x) => x.id !== m.id)); insert({ ...m, pending: true, failed: false }) }
   const remove = async (m: Message) => {
     setMsgs((xs) => xs.map((x) => (x.id === m.id ? { ...x, deleted: true, body: '' } : x)))
@@ -269,13 +359,14 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
                   {r && !m.deleted && (
                     <button className="quote" onClick={() => jump(r.id)}>
                       <b>{who(r.sender_id)}</b>
-                      <span className="ell" dir="auto">{r.deleted ? t('deleted') : r.kind === 'image' ? t('photo') : r.body}</span>
+                      <span className="ell" dir="auto">{snippet(r)}</span>
                     </button>
                   )}
                   {m.deleted ? <i>{t('deleted')}</i> : (
                     <>
                       {(m.kind === 'image' || m.kind === 'file') && <Media m={m} onOpen={setViewer} />}
-                      {m.kind !== 'file' && m.body && <p dir="auto"><Linked s={m.body} /></p>}
+                      {m.kind === 'voice' && <Voice m={m} />}
+                      {m.kind !== 'file' && m.kind !== 'voice' && m.body && <p dir="auto"><Linked s={m.body} /></p>}
                     </>
                   )}
                   <span className="meta">
@@ -297,10 +388,19 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
         {(reply || editing) && (
           <div className="ctx">
             <Icon n={editing ? 'edit' : 'reply'} size={18} />
-            <div><b>{editing ? t('editing') : who(reply!.sender_id)}</b><span className="ell">{(editing || reply)!.kind === 'image' ? t('photo') : (editing || reply)!.body}</span></div>
+            <div><b>{editing ? t('editing') : who(reply!.sender_id)}</b><span className="ell">{snippet((editing || reply)!)}</span></div>
             <button className="icon" onClick={() => { setReply(null); if (editing) { setEditing(null); setText('') } }} aria-label={t('cancel')}><Icon n="close" size={18} /></button>
           </div>
         )}
+        {rec !== null ? (
+          <div className="row rec">
+            <button className="icon danger" onClick={() => stopRec(false)} aria-label={t('cancel')}><Icon n="trash" /></button>
+            <span className="rec-dot" />
+            <span className="rec-t" dir="ltr">{fmtDur((now - rec) / 1000)}</span>
+            <span className="muted ell rec-l">{t('recording')}</span>
+            <button className="sendb on" onClick={() => stopRec(true)} aria-label="send"><Icon n="send" /></button>
+          </div>
+        ) : (
         <div className="row">
           {!editing && (
             <label className="icon" aria-label={t('file')}>
@@ -312,10 +412,15 @@ export const Chat = ({ me, chat, onBack, onInfo }: { me: Profile; chat: ChatRow;
             onChange={(e) => { setText(e.target.value); grow(e.target); typing() }}
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files) } }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send() } if (e.key === 'Escape') { setReply(null); setEditing(null) } }} />
-          <button className={`sendb${text.trim() ? ' on' : ''}`} onClick={send} disabled={!text.trim()} aria-label={editing ? t('save') : 'send'}>
-            <Icon n={editing ? 'check' : 'send'} />
-          </button>
+          {text.trim() || editing ? (
+            <button className={`sendb${text.trim() ? ' on' : ''}`} onClick={send} disabled={!text.trim()} aria-label={editing ? t('save') : 'send'}>
+              <Icon n={editing ? 'check' : 'send'} />
+            </button>
+          ) : (
+            <button className="sendb" onClick={startRec} aria-label={t('voice')}><Icon n="mic" /></button>
+          )}
         </div>
+        )}
       </footer>
 
       {menu && (

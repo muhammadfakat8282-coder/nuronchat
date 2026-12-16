@@ -238,3 +238,17 @@ button.item:hover { background: color-mix(in srgb, var(--ink) 6%, transparent) }
 .tgl.on::after { inset-inline-start: 21px }
 .pad-x { padding: 0 12px 8px; margin: 0 }
 button.item:disabled { opacity: .6 }
+
+/* Voice messages */
+.voice { display: flex; align-items: center; gap: 10px; width: 230px; max-width: 100%; padding: 2px 0 }
+.vplay { width: 40px; height: 40px; border-radius: 50%; background: var(--acc); color: var(--acc-ink); display: grid; place-items: center; flex: none }
+.vplay .ic { fill: currentColor }
+.vbar { flex: 1; height: 24px; display: flex; align-items: center; cursor: pointer; touch-action: none }
+.vbar { background: linear-gradient(var(--line), var(--line)) center / 100% 4px no-repeat; border-radius: 2px }
+.vbar i { display: block; height: 4px; border-radius: 2px; background: var(--acc) }
+.voice small { color: var(--mut); font-size: 12.5px; min-width: 34px; font-variant-numeric: tabular-nums }
+.rec { align-items: center; min-height: 44px }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; animation: blink 1s infinite; flex: none }
+.rec-t { font-variant-numeric: tabular-nums; font-weight: 600 }
+.rec-l { flex: 1 }
+@keyframes blink { 50% { opacity: .2 } }

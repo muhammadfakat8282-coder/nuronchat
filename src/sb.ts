@@ -18,8 +18,8 @@ export type ChatRow = {
   unread: number; muted: boolean
 }
 export type Message = {
-  id: string; chat_id: string; sender_id: string | null; kind: 'text' | 'image' | 'file' | 'system'
-  body: string; media_path: string | null; media_name: string | null; media_size: number | null
+  id: string; chat_id: string; sender_id: string | null; kind: 'text' | 'image' | 'file' | 'voice' | 'system'
+  body: string; media_path: string | null; media_name: string | null; media_size: number | null; duration?: number | null
   reply_to: string | null; edited_at: string | null; deleted: boolean; created_at: string
   pending?: boolean; failed?: boolean; localUrl?: string
 }

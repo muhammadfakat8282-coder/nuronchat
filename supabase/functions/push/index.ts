@@ -11,13 +11,13 @@ const cors = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 }
 const SUBJECT = 'https://muhammadfakat8282-coder.github.io/nuronchat/'
-const WORDS: Record<string, { photo: string; file: string }> = {
-  en: { photo: '📷 Photo', file: '📎 File' },
-  ru: { photo: '📷 Фото', file: '📎 Файл' },
-  tg: { photo: '📷 Акс', file: '📎 Файл' },
-  fa: { photo: '📷 عکس', file: '📎 فایل' },
-  ar: { photo: '📷 صورة', file: '📎 ملف' },
-  tr: { photo: '📷 Fotoğraf', file: '📎 Dosya' },
+const WORDS: Record<string, { photo: string; file: string; voice: string }> = {
+  en: { photo: '📷 Photo', file: '📎 File', voice: '🎤 Voice message' },
+  ru: { photo: '📷 Фото', file: '📎 Файл', voice: '🎤 Голосовое сообщение' },
+  tg: { photo: '📷 Акс', file: '📎 Файл', voice: '🎤 Паёми овозӣ' },
+  fa: { photo: '📷 عکس', file: '📎 فایل', voice: '🎤 پیام صوتی' },
+  ar: { photo: '📷 صورة', file: '📎 ملف', voice: '🎤 رسالة صوتية' },
+  tr: { photo: '📷 Fotoğraf', file: '📎 Dosya', voice: '🎤 Sesli mesaj' },
 }
 
 // ---------- Web Push (RFC 8291 aes128gcm + RFC 8292 VAPID), WebCrypto only ----------
@@ -131,7 +131,7 @@ async function handle(req: Request): Promise<Response> {
     let sent = 0
     for (const s of subs ?? []) {
       const w = WORDS[s.lang as string] ?? WORDS.en
-      let text = m.kind === 'image' ? (m.body ? `${w.photo}: ${m.body}` : w.photo) : m.kind === 'file' ? `${w.file}: ${m.media_name || m.body}` : m.body
+      let text = m.kind === 'voice' ? w.voice : m.kind === 'image' ? (m.body ? `${w.photo}: ${m.body}` : w.photo) : m.kind === 'file' ? `${w.file}: ${m.media_name || m.body}` : m.body
       if (text.length > 180) text = text.slice(0, 177) + '…'
       const data = chat?.is_group
         ? { title: chat.title || 'Nuronchat', body: `${who}: ${text}`, chat: m.chat_id, icon: null }

@@ -32,8 +32,12 @@ Tested: trigger -> function -> encrypted send (fake endpoint), encryption decryp
 real phone (headless Chromium has no push). iPhone needs Add to Home Screen first.
 Note: new projects grant nothing to service_role either; 0003 grants what the function reads.
 
+Done (session 2, features): chat history quotes of unloaded messages + jump back to them; voice messages
+(migration 0004: kind 'voice' + duration; MediaRecorder webm/opus or mp4 on Safari; player in Chat.tsx; push text).
+Owner agreed order of remaining features: (2) reactions + forward, (5) block user, then delete for everyone / delete
+chat, search in messages, video, group invite links, view profile + big photo. Android/PWABuilder comes last.
+
 Next:
-1. Owner tests notifications on a real phone/computer.
-2. Real SMS provider before public launch (Twilio etc.; owner enters keys in the dashboard, never in chat).
-3. Custom domain, PWABuilder Android package
-   (package com.nuronchat.app; put its SHA-256 fingerprints in public/.well-known/assetlinks.json).
+1. Reactions (👍❤️😂…) and forwarding messages.
+2. Block a user.
+3. Then the rest of the list above. Owner still to test push on a real device. Real SMS provider before launch.
