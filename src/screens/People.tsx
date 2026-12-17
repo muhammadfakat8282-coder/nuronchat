@@ -231,7 +231,14 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
               <Person key={m.user_id} onClick={m.user_id === me.id ? undefined : () => setPerson(m.profiles)} p={{ ...m.profiles, name: m.user_id === me.id ? `${m.profiles.name} (${t('you')})` : m.profiles.name }}
                 right={<>
                   {m.role !== 'member' && <small className="acc">{t(m.role as 'owner' | 'admin')}</small>}
-                  {admin && m.user_id !== me.id && m.role !== 'owner' && <button className="icon" onClick={() => kick(m.user_id)} aria-label={t('remove')}><Icon n="close" size={18} /></button>}
+                  {mine?.role === 'owner' && m.user_id !== me.id && (
+                    <button className="link small" onClick={async (e) => {
+                      e.stopPropagation()
+                      const { error } = await sb.rpc('set_role', { c: chat.id, u: m.user_id, r: m.role === 'admin' ? 'member' : 'admin' })
+                      if (error) toast(t('error')); else load()
+                    }}>{m.role === 'admin' ? t('removeAdmin') : t('makeAdmin')}</button>
+                  )}
+                  {admin && m.user_id !== me.id && m.role !== 'owner' && <button className="icon" onClick={(e) => { e.stopPropagation(); kick(m.user_id) }} aria-label={t('remove')}><Icon n="close" size={18} /></button>}
                 </>} />
             ))}
           </div>

@@ -150,6 +150,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const [reacts, setReacts] = useState<Record<string, Record<string, string>>>({})
   const asked = useRef(new Set<string>())
   const [fwdMsg, setFwdMsg] = useState<Message | null>(null)
+  const [pinned, setPinned] = useState<string | null>(null)
   // Search in this chat: matches newest first, `hit` is the one shown.
   const [search, setSearch] = useState<string | null>(null)
   const [hits, setHits] = useState<string[]>([])
@@ -169,6 +170,12 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const peer = chat.is_group ? null : members.find((m) => m.user_id !== me.id)
   const peerOnline = useOnline(peer?.user_id)
   const myRole = members.find((m) => m.user_id === me.id)?.role
+  const canPin = !chat.is_group || myRole === 'owner' || myRole === 'admin'
+  const pin = async (id: string | null) => {
+    setPinned(id)
+    const { error } = await sb.rpc('pin_message', { c: chat.id, m: id })
+    if (error) toast(t('error'))
+  }
   const canDelete = (m: Message) => m.sender_id === me.id || (chat.is_group && (myRole === 'owner' || myRole === 'admin'))
   const iBlocked = useBlocked(chat.is_group ? null : chat.peer_id)
   const name = chatName(chat)
@@ -176,10 +183,11 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   // Load members and the latest page, then follow changes live.
   useEffect(() => {
     let live = true
-    setMsgs([]); setRefs(new Map()); setReacts({}); asked.current = new Set(); setWant(null); setMore(true); setLoading(true); setReply(null); setEditing(null); setTypers({}); stick.current = true
+    setMsgs([]); setPinned(null); setRefs(new Map()); setReacts({}); asked.current = new Set(); setWant(null); setMore(true); setLoading(true); setReply(null); setEditing(null); setTypers({}); stick.current = true
     const loadMembers = () => sb.from('chat_members').select('user_id, role, last_read_at, profiles(*)').eq('chat_id', chat.id)
       .then(({ data }) => { if (live && data) setMembers(data as unknown as Member[]) })
     loadMembers()
+    sb.from('chats').select('pinned').eq('id', chat.id).single().then(({ data }) => { if (live) setPinned(data?.pinned ?? null) })
     // Messages from before I deleted the chat stay hidden.
     sb.from('chat_members').select('cleared_at').eq('chat_id', chat.id).eq('user_id', me.id).maybeSingle()
       .then(({ data: mine }) => {
@@ -200,12 +208,13 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: f }, ({ new: m }) =>
         setMsgs((xs) => xs.map((x) => (x.id === m.id ? { ...(m as Message), localUrl: x.localUrl } : x))))
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_members', filter: f }, ({ new: r }) =>
-        setMembers((ms) => ms.map((x) => (x.user_id === r.user_id ? { ...x, last_read_at: r.last_read_at } : x))))
+        setMembers((ms) => ms.map((x) => (x.user_id === r.user_id ? { ...x, last_read_at: r.last_read_at, role: r.role } : x))))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_members', filter: f }, (e) => { if (e.eventType !== 'UPDATE') loadMembers() })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reactions', filter: f }, ({ new: r }) => {
         const x = r as { message_id: string; user_id: string; emoji: string | null }
         if (x.message_id) setReacts((all) => setReact(all, x.message_id, x.user_id, x.emoji))
       })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chats', filter: `id=eq.${chat.id}` }, ({ new: r }) => setPinned((r as { pinned: string | null }).pinned))
       .on('broadcast', { event: 'typing' }, ({ payload }) => setTypers((ty) => ({ ...ty, [payload.id]: Date.now() })))
       .subscribe()
     chan.current = ch
@@ -442,14 +451,14 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   // Fetch quoted messages that are older than what is loaded.
   useEffect(() => {
     const have = new Set(msgs.map((x) => x.id))
-    const miss = [...new Set(msgs.map((x) => x.reply_to).filter((id): id is string => !!id && !have.has(id) && !refs.has(id)))]
+    const miss = [...new Set([...msgs.map((x) => x.reply_to), pinned].filter((id): id is string => !!id && !have.has(id) && !refs.has(id)))]
     if (!miss.length) return
     let live = true
     sb.from('messages').select('*').in('id', miss).then(({ data }) => {
       if (live && data) setRefs((r) => { const n = new Map(r); for (const x of data as Message[]) n.set(x.id, x); return n })
     })
     return () => { live = false }
-  }, [msgs, refs])
+  }, [msgs, refs, pinned])
   const who = (id: string | null) => (id === me.id ? t('you') : byId.get(id || '')?.name || '…')
   const jump = (id: string) => {
     const el = document.getElementById(`m-${id}`)
@@ -491,6 +500,15 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
         </button>
         <button className="icon" onClick={() => setSearch(search === null ? '' : null)} aria-label={t('searchChat')}><Icon n="search" /></button>
       </Header>
+      {pinned && find(pinned) && !find(pinned)!.deleted && (
+        <div className="pinbar">
+          <button className="pin-t" onClick={() => jump(pinned)}>
+            <Icon n="pin" size={18} />
+            <span><b>{t('pinned')}</b><span className="ell" dir="auto">{snippet(find(pinned)!)}</span></span>
+          </button>
+          {canPin && <button className="icon" onClick={() => pin(null)} aria-label={t('unpin')}><Icon n="close" size={18} /></button>}
+        </div>
+      )}
       {search !== null && (
         <div className="insearch">
           <Icon n="search" size={18} />
@@ -511,7 +529,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           const newDay = !prev || new Date(prev.created_at).toDateString() !== d.toDateString()
           const day = newDay && <div className="day"><span>{fmtDay(d)}</span></div>
           if (m.kind === 'system') return (
-            <Fragment key={m.id}>{day}<div className="day sys"><span>{t(m.body === 'added' ? 'sysAdded' : m.body === 'joined' ? 'sysJoined' : 'sysCreated', { n: who(m.sender_id) })}</span></div></Fragment>
+            <Fragment key={m.id}>{day}<div className="day sys"><span>{t(m.body === 'added' ? 'sysAdded' : m.body === 'joined' ? 'sysJoined' : m.body === 'pinned' ? 'sysPinned' : 'sysCreated', { n: who(m.sender_id) })}</span></div></Fragment>
           )
           const mine = m.sender_id === me.id
           const first = newDay || !prev || prev.sender_id !== m.sender_id || prev.kind === 'system'
@@ -608,6 +626,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
               {REACTIONS.map((e) => <button key={e} className={reacts[menu.m.id]?.[me.id] === e ? 'on' : ''} onClick={() => { react(menu.m, e); setMenu(null) }}>{e}</button>)}
             </div>
             <button onClick={() => { setReply(menu.m); setEditing(null); setMenu(null); input.current?.focus() }}><Icon n="reply" size={18} /> {t('reply')}</button>
+            {canPin && <button onClick={() => { pin(pinned === menu.m.id ? null : menu.m.id); setMenu(null) }}><Icon n="pin" size={18} /> {pinned === menu.m.id ? t('unpin') : t('pin')}</button>}
             <button onClick={() => { setFwdMsg(menu.m); setMenu(null) }}><Icon n="fwd" size={18} /> {t('forward')}</button>
             {menu.m.body && menu.m.kind !== 'file' && <button onClick={() => { copy(menu.m); setMenu(null) }}><Icon n="copy" size={18} /> {t('copy')}</button>}
             {menu.m.sender_id === me.id && menu.m.kind === 'text' && <button onClick={() => { setEditing(menu.m); setReply(null); setText(menu.m.body); setMenu(null); input.current?.focus() }}><Icon n="edit" size={18} /> {t('edit')}</button>}

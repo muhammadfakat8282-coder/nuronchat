@@ -35,7 +35,7 @@ export const useChats = (uid: string) => {
 
 const preview = (c: ChatRow, me: string) => {
   if (c.last_deleted) return t('deleted')
-  if (c.last_kind === 'system') return c.last_body === 'added' ? t('sysAdded', { n: '' }).trim() : c.last_body === 'joined' ? t('sysJoined', { n: '' }).trim() : t('sysCreated', { n: '' }).trim()
+  if (c.last_kind === 'system') return c.last_body === 'added' ? t('sysAdded', { n: '' }).trim() : c.last_body === 'joined' ? t('sysJoined', { n: '' }).trim() : c.last_body === 'pinned' ? t('sysPinned', { n: '' }).trim() : t('sysCreated', { n: '' }).trim()
   if (c.last_kind === 'image') return `${t('photo')}${c.last_body ? ': ' + c.last_body : ''}`
   if (c.last_kind === 'video') return `🎬 ${t('video')}${c.last_body ? ': ' + c.last_body : ''}`
   if (c.last_kind === 'voice') return `🎤 ${t('voice')}`

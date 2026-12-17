@@ -296,3 +296,11 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .join .row { margin-top: 10px; width: 100% }
 .avbtn { padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; display: inline-grid }
 .bub .from { cursor: pointer }
+
+/* Pinned message */
+.pinbar { display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px 12px; background: var(--side); border-bottom: 1px solid var(--line); flex: none }
+.pin-t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 0; text-align: start; color: var(--acc) }
+.pin-t > span { display: grid; min-width: 0; border-inline-start: 2px solid var(--acc); padding-inline-start: 8px }
+.pin-t b { font-size: 13px }
+.pin-t .ell { color: var(--ink); font-size: 14px }
+.link.small { font-size: 13px; min-height: 32px; padding: 0 6px }
