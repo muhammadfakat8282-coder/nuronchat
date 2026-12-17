@@ -42,6 +42,10 @@ Also done: delete chat for yourself (chat_members.cleared_at; my_chats hides it 
 deleting any message (0007); search (search_messages RPC + pg_trgm, chat list + in-chat with arrows, 0008); video
 (kind video, thumb + duration, 50 MB bucket limit, 0009); group invite links (chats.invite, group_invite / invite_info /
 join_invite, ?join=TOKEN kept through sign-in, 0010); profile sheet + full-size photos (People.tsx ProfileSheet).
+Pins and roles (0011): chats.pinned + pin_message() (direct: both, groups: admins) with a 'pinned' system line;
+set_role() lets the owner make or remove admins; guard_member_update only checks the authenticated role, so
+security-definer functions may change roles.
+Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
 
 Next: owner to choose. Ideas: Android package (PWABuilder), real SMS provider, custom domain, stickers/GIFs,
