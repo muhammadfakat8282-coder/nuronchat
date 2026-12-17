@@ -48,12 +48,13 @@ security-definer functions may change roles.
 Calls (0012): one-to-one voice/video over WebRTC. Table calls (ringing/accepted/declined/busy/missed/ended/failed),
 INSERT rings the callee (realtime + push action 'call', ttl 60), signalling on private broadcast channel call:<id>
 (ready -> offer -> answer, ice, bye, cam). Client src/call.ts + screens/Call.tsx; caller writes a kind 'call' message.
-Edge Function `turn` (verify_jwt on) returns STUN; add secrets CF_TURN_KEY_ID + CF_TURN_API_TOKEN (Cloudflare Realtime
-TURN, free tier) for TURN so calls work on strict networks. Tested with two headless browsers (fake camera): video both
+Edge Function `turn` (verify_jwt on) returns STUN + Cloudflare TURN credentials. The Cloudflare key is stored in
+app_keys.turn_id / turn_token (0013; the secrets form was paused), env secrets CF_TURN_KEY_ID / CF_TURN_API_TOKEN win
+if set. Key works (credentials generated); owner's Cloudflare account has a card, 1000 GB/month free. Tested with two headless browsers (fake camera): video both
 ways, decline, cancel -> missed. Not yet tested on real phones.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
 
 Next: owner to choose. Ideas: Android package (PWABuilder), real SMS provider, custom domain, stickers/GIFs,
-TURN key for calls, group calls, dark/light toggle.
+group calls, dark/light toggle.
 Owner still to test push, voice and calls on a real iPhone/iPad.
