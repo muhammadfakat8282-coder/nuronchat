@@ -1,3 +1,4 @@
+import { callText } from '../call'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fmtShort, t, useLang } from '../i18n'
 import { enablePush, pushState } from '../push'
@@ -39,6 +40,7 @@ const preview = (c: ChatRow, me: string) => {
   if (c.last_kind === 'image') return `${t('photo')}${c.last_body ? ': ' + c.last_body : ''}`
   if (c.last_kind === 'video') return `🎬 ${t('video')}${c.last_body ? ': ' + c.last_body : ''}`
   if (c.last_kind === 'voice') return `🎤 ${t('voice')}`
+  if (c.last_kind === 'call') return `📞 ${callText(c.last_body || '', c.last_sender === me, false)}`
   if (c.last_kind === 'file') return `${t('file')}: ${c.last_body}`
   const s = c.last_body || ''
   return c.last_sender === me && c.is_group ? `${t('you')}: ${s}` : s

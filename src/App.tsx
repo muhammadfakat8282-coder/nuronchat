@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { watchCalls } from './call'
 import { t, useLang } from './i18n'
 import { onPushOpen, refreshPush } from './push'
 import { loadBlocks, sb, startPresence, useAuth, type Profile } from './sb'
 import { Login, Setup } from './screens/Auth'
+import { CallScreen } from './screens/Call'
 import { Chat } from './screens/Chat'
 import { ChatList, useChats } from './screens/ChatList'
 import { Info, NewChat, NewGroup, Settings } from './screens/People'
@@ -29,6 +31,7 @@ const Main = ({ me }: { me: Profile }) => {
 
   useEffect(() => startPresence(me.id), [me.id])
   useEffect(() => { loadBlocks() }, [me.id])
+  useEffect(() => watchCalls(me.id), [me.id])
   useEffect(() => {
     const on = () => setNet(true), off = () => setNet(false)
     addEventListener('online', on); addEventListener('offline', off)
@@ -104,6 +107,7 @@ const Main = ({ me }: { me: Profile }) => {
       <ChatList me={me} chats={chats} active={'id' in view ? view.id : null}
         onOpen={open} onNew={() => go({ k: 'new' })} onGroup={() => go({ k: 'group' })} onSettings={() => go({ k: 'settings' })} />
       <div className="pane">{pane}</div>
+      <CallScreen />
       {inv && (
         <div className="scrim" onClick={() => setInv(null)}>
           <div className="dlg join" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>

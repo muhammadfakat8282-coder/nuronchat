@@ -4,6 +4,7 @@
 //
 //   GET ?action=key                -> { key }   public VAPID key for PushManager.subscribe
 //   POST { action: 'send', id }    (trigger)    notify the other members of the message's chat
+//   POST { action: 'call', id }    (trigger)    ring the person being called
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -11,13 +12,13 @@ const cors = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 }
 const SUBJECT = 'https://muhammadfakat8282-coder.github.io/nuronchat/'
-const WORDS: Record<string, { photo: string; file: string; voice: string; video: string }> = {
-  en: { photo: '📷 Photo', file: '📎 File', voice: '🎤 Voice message', video: '🎬 Video' },
-  ru: { photo: '📷 Фото', file: '📎 Файл', voice: '🎤 Голосовое сообщение', video: '🎬 Видео' },
-  tg: { photo: '📷 Акс', file: '📎 Файл', voice: '🎤 Паёми овозӣ', video: '🎬 Видео' },
-  fa: { photo: '📷 عکس', file: '📎 فایل', voice: '🎤 پیام صوتی', video: '🎬 ویدیو' },
-  ar: { photo: '📷 صورة', file: '📎 ملف', voice: '🎤 رسالة صوتية', video: '🎬 فيديو' },
-  tr: { photo: '📷 Fotoğraf', file: '📎 Dosya', voice: '🎤 Sesli mesaj', video: '🎬 Video' },
+const WORDS: Record<string, { photo: string; file: string; voice: string; video: string; call: string; vcall: string; missed: string }> = {
+  en: { photo: '📷 Photo', file: '📎 File', voice: '🎤 Voice message', video: '🎬 Video', call: '📞 Incoming call', vcall: '🎥 Incoming video call', missed: '📞 Missed call' },
+  ru: { photo: '📷 Фото', file: '📎 Файл', voice: '🎤 Голосовое сообщение', video: '🎬 Видео', call: '📞 Входящий звонок', vcall: '🎥 Входящий видеозвонок', missed: '📞 Пропущенный звонок' },
+  tg: { photo: '📷 Акс', file: '📎 Файл', voice: '🎤 Паёми овозӣ', video: '🎬 Видео', call: '📞 Занги воридотӣ', vcall: '🎥 Видеозанги воридотӣ', missed: '📞 Занги қабулнашуда' },
+  fa: { photo: '📷 عکس', file: '📎 فایل', voice: '🎤 پیام صوتی', video: '🎬 ویدیو', call: '📞 تماس ورودی', vcall: '🎥 تماس تصویری ورودی', missed: '📞 تماس بی‌پاسخ' },
+  ar: { photo: '📷 صورة', file: '📎 ملف', voice: '🎤 رسالة صوتية', video: '🎬 فيديو', call: '📞 مكالمة واردة', vcall: '🎥 مكالمة فيديو واردة', missed: '📞 مكالمة فائتة' },
+  tr: { photo: '📷 Fotoğraf', file: '📎 Dosya', voice: '🎤 Sesli mesaj', video: '🎬 Video', call: '📞 Gelen arama', vcall: '🎥 Gelen görüntülü arama', missed: '📞 Cevapsız arama' },
 }
 
 // ---------- Web Push (RFC 8291 aes128gcm + RFC 8292 VAPID), WebCrypto only ----------
@@ -67,14 +68,14 @@ const encrypt = async (sub: Sub, payload: Uint8Array) => {
   return cat(salt, new Uint8Array([0, 0, 16, 0]), new Uint8Array([asPub.length]), asPub, ct)
 }
 
-const push = async (sub: Sub, data: unknown, keys: Keys) =>
+const push = async (sub: Sub, data: unknown, keys: Keys, ttl = 24 * 3600) =>
   fetch(sub.endpoint, {
     method: 'POST',
     headers: {
       Authorization: await vapid(sub.endpoint, keys),
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
-      TTL: String(24 * 3600),
+      TTL: String(ttl),
       Urgency: 'high',
     },
     body: await encrypt(sub, enc.encode(JSON.stringify(data))),
@@ -118,7 +119,7 @@ async function handle(req: Request): Promise<Response> {
   if (action === 'send') {
     if (req.headers.get('x-hook') !== row.hook) return json({ error: 'forbidden' }, 403)
     const { data: m } = await db.from('messages').select('id, chat_id, sender_id, kind, body, media_name').eq('id', body.id).single()
-    if (!m || m.kind === 'system') return json({ ok: true, sent: 0 })
+    if (!m || m.kind === 'system' || (m.kind === 'call' && m.body !== 'missed')) return json({ ok: true, sent: 0 })
     const [{ data: chat }, { data: sender }, { data: members }] = await Promise.all([
       db.from('chats').select('is_group, title').eq('id', m.chat_id).single(),
       db.from('profiles').select('name, phone, avatar_url').eq('id', m.sender_id).single(),
@@ -131,12 +132,32 @@ async function handle(req: Request): Promise<Response> {
     let sent = 0
     for (const s of subs ?? []) {
       const w = WORDS[s.lang as string] ?? WORDS.en
-      let text = m.kind === 'voice' ? w.voice : m.kind === 'video' ? (m.body ? `${w.video}: ${m.body}` : w.video) : m.kind === 'image' ? (m.body ? `${w.photo}: ${m.body}` : w.photo) : m.kind === 'file' ? `${w.file}: ${m.media_name || m.body}` : m.body
+      let text = m.kind === 'call' ? w.missed : m.kind === 'voice' ? w.voice : m.kind === 'video' ? (m.body ? `${w.video}: ${m.body}` : w.video) : m.kind === 'image' ? (m.body ? `${w.photo}: ${m.body}` : w.photo) : m.kind === 'file' ? `${w.file}: ${m.media_name || m.body}` : m.body
       if (text.length > 180) text = text.slice(0, 177) + '…'
       const data = chat?.is_group
         ? { title: chat.title || 'Nuronchat', body: `${who}: ${text}`, chat: m.chat_id, icon: null }
         : { title: who, body: text, chat: m.chat_id, icon: sender?.avatar_url || null }
       const res = await push(s.sub as Sub, data, keys).catch(() => null)
+      if (res && (res.status === 404 || res.status === 410)) await db.from('push_subs').delete().eq('endpoint', s.endpoint)
+      else if (res?.ok) sent++
+    }
+    return json({ ok: true, sent })
+  }
+
+  if (action === 'call') {
+    if (req.headers.get('x-hook') !== row.hook) return json({ error: 'forbidden' }, 403)
+    const { data: c } = await db.from('calls').select('id, chat_id, caller, callee, video, state').eq('id', body.id).single()
+    if (!c || c.state !== 'ringing') return json({ ok: true, sent: 0 })
+    const [{ data: caller }, { data: subs }] = await Promise.all([
+      db.from('profiles').select('name, phone, avatar_url').eq('id', c.caller).single(),
+      db.from('push_subs').select('endpoint, sub, lang').eq('user_id', c.callee),
+    ])
+    const who = caller?.name || (caller?.phone ? '+' + caller.phone : 'Nuronchat')
+    let sent = 0
+    for (const s of subs ?? []) {
+      const w = WORDS[s.lang as string] ?? WORDS.en
+      const data = { title: who, body: c.video ? w.vcall : w.call, chat: c.chat_id, call: c.id, icon: caller?.avatar_url || null }
+      const res = await push(s.sub as Sub, data, keys, 60).catch(() => null)
       if (res && (res.status === 404 || res.status === 410)) await db.from('push_subs').delete().eq('endpoint', s.endpoint)
       else if (res?.ok) sent++
     }

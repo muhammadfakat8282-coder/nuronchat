@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type R
 import { fmtDay, fmtSeen, fmtTime, t, useLang } from '../i18n'
 import { mediaUrl, sb, setBlock, shrink, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
 import { Avatar, fmtSize, Header, Hi, Icon, Ticks, toast } from '../ui'
+import { callText, startCall } from '../call'
 import { chatName } from './ChatList'
 import { ProfileSheet } from './People'
 
@@ -33,7 +34,7 @@ const Media = ({ m, onOpen }: { m: Message; onOpen: (src: string) => void }) => 
 const fmtDur = (sec: number) => { const n = Math.max(0, Math.round(sec)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` }
 
 /** What a message is, in one short line (quotes, reply bar). */
-const snippet = (m: Message) => (m.deleted ? t('deleted') : m.kind === 'image' ? t('photo') : m.kind === 'video' ? `🎬 ${t('video')}` : m.kind === 'voice' ? `🎤 ${t('voice')}` : m.kind === 'file' ? m.media_name || t('file') : m.body)
+const snippet = (m: Message) => (m.deleted ? t('deleted') : m.kind === 'image' ? t('photo') : m.kind === 'video' ? `🎬 ${t('video')}` : m.kind === 'voice' ? `🎤 ${t('voice')}` : m.kind === 'call' ? `📞 ${t(m.media_name === 'video' ? 'videoCall' : 'call')}` : m.kind === 'file' ? m.media_name || t('file') : m.body)
 
 // Only one voice message plays at a time.
 let playing: HTMLAudioElement | null = null
@@ -490,6 +491,11 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
 
   const openMenu = (m: Message, x: number, y: number) => { if (!m.deleted && m.kind !== 'system' && !m.pending) setMenu({ m, x, y }) }
   const press = useRef(0)
+  const call = async (video: boolean) => {
+    if (!chat.peer_id) return
+    const err = await startCall(chat.id, { id: chat.peer_id, name, avatar: chat.peer_avatar }, video)
+    if (err) toast(t(err === 'denied' ? 'camDenied' : err === 'busy' ? 'inCall' : 'callFailed'))
+  }
 
   return (
     <section className="chatv">
@@ -498,6 +504,10 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           <Avatar name={name} url={chat.is_group ? chat.avatar_url : chat.peer_avatar} id={chat.is_group ? chat.id : chat.peer_id} size={40} group={chat.is_group} />
           <span className="bar-t"><b className="ell">{name}</b><small className="ell">{sub}</small></span>
         </button>
+        {!chat.is_group && !iBlocked && <>
+          <button className="icon" onClick={() => call(true)} aria-label={t('videoCall')}><Icon n="vid" /></button>
+          <button className="icon" onClick={() => call(false)} aria-label={t('call')}><Icon n="phone" /></button>
+        </>}
         <button className="icon" onClick={() => setSearch(search === null ? '' : null)} aria-label={t('searchChat')}><Icon n="search" /></button>
       </Header>
       {pinned && find(pinned) && !find(pinned)!.deleted && (
@@ -556,7 +566,13 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                       {(m.kind === 'image' || m.kind === 'file') && <Media m={m} onOpen={setViewer} />}
                       {m.kind === 'voice' && <Voice m={m} />}
                       {m.kind === 'video' && <Video m={m} onPlay={setMovie} />}
-                      {m.kind !== 'file' && m.kind !== 'voice' && m.body && <p dir="auto">{search && search.trim().length >= 2 ? <Hi s={m.body} q={search} /> : <Linked s={m.body} />}</p>}
+                      {m.kind === 'call' && (
+                        <button className={`callmsg${m.body === 'ended' ? '' : ' bad'}`} onClick={() => call(m.media_name === 'video')}>
+                          <span className="ci"><Icon n={m.media_name === 'video' ? 'vid' : 'phone'} size={20} /></span>
+                          <span><b>{callText(m.body, mine, m.media_name === 'video')}</b>{!!m.duration && <small>{fmtDur(m.duration)}</small>}</span>
+                        </button>
+                      )}
+                      {m.kind !== 'file' && m.kind !== 'voice' && m.kind !== 'call' && m.body && <p dir="auto">{search && search.trim().length >= 2 ? <Hi s={m.body} q={search} /> : <Linked s={m.body} />}</p>}
                     </>
                   )}
                   {!m.deleted && reacts[m.id] && <Chips mine={reacts[m.id][me.id]} all={reacts[m.id]} onTap={(e) => react(m, e)} />}

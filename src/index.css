@@ -304,3 +304,32 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .pin-t b { font-size: 13px }
 .pin-t .ell { color: var(--ink); font-size: 14px }
 .link.small { font-size: 13px; min-height: 32px; padding: 0 6px }
+
+/* Calls */
+.callmsg { display: flex; align-items: center; gap: 10px; text-align: start; padding: 2px 4px 2px 0; min-width: 170px }
+.callmsg .ci { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 16%, transparent); color: var(--acc); flex: none }
+.callmsg.bad .ci { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red) }
+.callmsg b { display: block; font-weight: 600; font-size: 15px }
+.callmsg small { color: var(--mut); font-size: 13px; font-variant-numeric: tabular-nums }
+.callv { position: fixed; inset: 0; z-index: 60; background: radial-gradient(circle at 50% 30%, #1d3557, #0b1220 70%); color: #fff; display: flex; flex-direction: column; overflow: hidden }
+.callv .remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000 }
+.callv .hide { opacity: 0; pointer-events: none; width: 1px !important; height: 1px !important }
+.callv.has-video .call-top { background: linear-gradient(#0009, transparent) }
+.call-top { position: relative; display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; padding: calc(env(safe-area-inset-top) + 10px) 8px 24px; z-index: 2 }
+.call-top .icon { color: #fff }
+.call-t { text-align: center; min-width: 0 }
+.call-t b { display: block; font-size: 22px; font-weight: 600 }
+.call-t small { font-size: 15px; opacity: .8; font-variant-numeric: tabular-nums }
+.call-who { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 80px }
+.call-who .av { box-shadow: 0 0 0 10px #ffffff12, 0 0 0 22px #ffffff08 }
+.callv .local { position: absolute; z-index: 3; width: 28vw; max-width: 150px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 14px; inset-inline-end: 14px; top: calc(env(safe-area-inset-top) + 86px); background: #222; box-shadow: 0 4px 18px #0007 }
+.callv .local.mirror { transform: scaleX(-1) }
+.call-btns { position: absolute; z-index: 2; inset-inline: 0; bottom: 0; display: flex; justify-content: center; gap: 18px; padding: 28px 16px calc(env(safe-area-inset-bottom) + 34px); background: linear-gradient(transparent, #0008) }
+.cb { display: flex; flex-direction: column; align-items: center; gap: 6px; color: #fff; min-width: 64px }
+.cb > .ic { width: 62px; height: 62px; padding: 17px; border-radius: 50%; background: #ffffff26; box-sizing: border-box; transition: background .15s }
+.cb.on > .ic { background: #fff; color: #0b1220 }
+.cb.red > .ic { background: #e5484d; transform: rotate(135deg) }
+.cb.green > .ic { background: #22c55e }
+.cb small { font-size: 12.5px; opacity: .9 }
+.callpill { position: fixed; z-index: 60; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: min(92vw, 360px); padding: 8px 16px; border-radius: 99px; background: #16a34a; color: #fff; box-shadow: 0 4px 16px #0004; font-size: 14px }
+.callpill span { font-variant-numeric: tabular-nums; opacity: .9 }
