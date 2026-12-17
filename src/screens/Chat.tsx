@@ -4,6 +4,7 @@ import { mediaUrl, sb, setBlock, shrink, useBlocked, useOnline, type ChatRow, ty
 import { Avatar, fmtSize, Header, Hi, Icon, Ticks, toast } from '../ui'
 import { callText, startCall } from '../call'
 import { chatName } from './ChatList'
+import { MsgMenu, type Action } from './MsgMenu'
 import { ProfileSheet } from './People'
 
 const PAGE = 50
@@ -126,7 +127,6 @@ const Chips = ({ all, mine, onTap }: { all: Record<string, string>; mine?: strin
   )
 }
 
-export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👎']
 
 export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Profile; chat: ChatRow; chats: ChatRow[]; at?: string; onOpen: (id: string, at?: string) => void; onBack: () => void; onInfo: () => void }) => {
   useLang()
@@ -137,7 +137,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const [text, setText] = useState('')
   const [reply, setReply] = useState<Message | null>(null)
   const [editing, setEditing] = useState<Message | null>(null)
-  const [menu, setMenu] = useState<{ m: Message; x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ m: Message; node: HTMLElement } | null>(null)
   const [typers, setTypers] = useState<Record<string, number>>({})
   const [viewer, setViewer] = useState('')
   const [movie, setMovie] = useState('')
@@ -293,14 +293,13 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   }
 
   // Forward: copy the message (and its file, into the other chat's folder) as mine, labelled with the original sender.
-  const forward = async (m: Message, to: string) => {
-    setFwdMsg(null)
+  const forward = async (m: Message, to: string): Promise<boolean> => {
     const id = uuid()
     let media_path: string | null = null
     if (m.media_path) {
       media_path = `${to}/${id}.${m.media_path.split('.').pop()}`
       const { error } = await sb.storage.from('media').copy(m.media_path, media_path)
-      if (error) return toast(t('error'))
+      if (error) return false
     }
     let thumb: string | null = null
     if (m.thumb) {
@@ -312,9 +311,20 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
       id, chat_id: to, sender_id: me.id, kind: m.kind, body: m.body, media_path, media_name: m.media_name, media_size: m.media_size,
       duration: m.duration ?? null, fwd, thumb,
     })
-    if (error) return toast(t('error'))
-    toast(t('forwarded'))
-    if (to !== chat.id) onOpen(to)
+    return !error
+  }
+  const [fwdTo, setFwdTo] = useState<Set<string>>(new Set())
+  const [fwdQ, setFwdQ] = useState('')
+  const [fwdBusy, setFwdBusy] = useState(false)
+  const closeFwd = () => { setFwdMsg(null); setFwdTo(new Set()); setFwdQ('') }
+  const sendFwd = async () => {
+    if (!fwdMsg || !fwdTo.size) return
+    setFwdBusy(true)
+    const to = [...fwdTo]
+    const ok = (await Promise.all(to.map((id) => forward(fwdMsg, id)))).every(Boolean)
+    setFwdBusy(false); closeFwd()
+    toast(t(ok ? 'forwarded' : 'error'))
+    if (ok && to.length === 1 && to[0] !== chat.id) onOpen(to[0])
   }
 
   const toBottom = () => { stick.current = true; scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }) }
@@ -498,7 +508,22 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const grow = (el: HTMLTextAreaElement) => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 160) + 'px' }
   useEffect(() => { if (!text && input.current) input.current.style.height = '' }, [text])
 
-  const openMenu = (m: Message, x: number, y: number) => { if (!m.deleted && m.kind !== 'system' && !m.pending) setMenu({ m, x, y }) }
+  const openMenu = (m: Message, _x?: number, _y?: number) => {
+    if (m.deleted || m.kind === 'system' || m.pending) return
+    const node = document.querySelector<HTMLElement>(`#m-${CSS.escape(m.id)} .bub`)
+    if (!node) return
+    navigator.vibrate?.(12)
+    ;(document.activeElement as HTMLElement | null)?.blur?.()
+    setMenu({ m, node })
+  }
+  const actionsFor = (m: Message): Action[] => [
+    { icon: 'reply', label: t('reply'), run: () => { setReply(m); setEditing(null); input.current?.focus() } },
+    { icon: 'fwd', label: t('forward'), run: () => setFwdMsg(m) },
+    ...(m.body && m.kind !== 'file' && m.kind !== 'call' ? [{ icon: 'copy' as const, label: t('copy'), run: () => copy(m) }] : []),
+    ...(canPin ? [{ icon: 'pin' as const, label: pinned === m.id ? t('unpin') : t('pin'), run: () => pin(pinned === m.id ? null : m.id) }] : []),
+    ...(m.sender_id === me.id && m.kind === 'text' ? [{ icon: 'edit' as const, label: t('edit'), run: () => { setEditing(m); setReply(null); setText(m.body); input.current?.focus() } }] : []),
+    ...(canDelete(m) ? [{ icon: 'trash' as const, label: t('del'), danger: true, run: () => remove(m) }] : []),
+  ]
   const press = useRef(0)
   const call = async (video: boolean) => {
     if (!chat.peer_id) return
@@ -644,35 +669,30 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
         )}
       </footer>
 
-      {menu && (
-        <div className="scrim clear" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null) }}>
-          <div className="ctxmenu" style={{ left: Math.min(menu.x, innerWidth - 200), top: Math.min(menu.y, innerHeight - 220) }} onClick={(e) => e.stopPropagation()}>
-            <div className="reacts">
-              {REACTIONS.map((e) => <button key={e} className={reacts[menu.m.id]?.[me.id] === e ? 'on' : ''} onClick={() => { react(menu.m, e); setMenu(null) }}>{e}</button>)}
-            </div>
-            <button onClick={() => { setReply(menu.m); setEditing(null); setMenu(null); input.current?.focus() }}><Icon n="reply" size={18} /> {t('reply')}</button>
-            {canPin && <button onClick={() => { pin(pinned === menu.m.id ? null : menu.m.id); setMenu(null) }}><Icon n="pin" size={18} /> {pinned === menu.m.id ? t('unpin') : t('pin')}</button>}
-            <button onClick={() => { setFwdMsg(menu.m); setMenu(null) }}><Icon n="fwd" size={18} /> {t('forward')}</button>
-            {menu.m.body && menu.m.kind !== 'file' && <button onClick={() => { copy(menu.m); setMenu(null) }}><Icon n="copy" size={18} /> {t('copy')}</button>}
-            {menu.m.sender_id === me.id && menu.m.kind === 'text' && <button onClick={() => { setEditing(menu.m); setReply(null); setText(menu.m.body); setMenu(null); input.current?.focus() }}><Icon n="edit" size={18} /> {t('edit')}</button>}
-            {canDelete(menu.m) && <button className="danger" onClick={() => { remove(menu.m); setMenu(null) }}><Icon n="trash" size={18} /> {t('del')}</button>}
-          </div>
-        </div>
-      )}
+      {menu && <MsgMenu node={menu.node} mine={reacts[menu.m.id]?.[me.id]} onReact={(e) => react(menu.m, e)} actions={actionsFor(menu.m)} onClose={() => setMenu(null)} />}
 
       {fwdMsg && (
-        <div className="scrim" onClick={() => setFwdMsg(null)}>
+        <div className="scrim" onClick={closeFwd}>
           <div className="dlg pick" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <h3>{t('forwardTo')}</h3>
+            <input className="pick-q" type="search" placeholder={t('search')} value={fwdQ} onChange={(e) => setFwdQ(e.target.value)} />
             <div className="pick-l">
-              {chats.map((c) => (
-                <button key={c.id} className="person tap" onClick={() => forward(fwdMsg, c.id)}>
-                  <Avatar name={chatName(c)} url={c.is_group ? c.avatar_url : c.peer_avatar} id={c.is_group ? c.id : c.peer_id} size={40} group={c.is_group} />
-                  <b className="ell">{chatName(c)}</b>
-                </button>
-              ))}
+              {chats.filter((c) => chatName(c).toLowerCase().includes(fwdQ.trim().toLowerCase())).map((c) => {
+                const on = fwdTo.has(c.id)
+                return (
+                  <button key={c.id} className={`person tap${on ? ' on' : ''}`} aria-pressed={on}
+                    onClick={() => setFwdTo((s) => { const n = new Set(s); if (on) n.delete(c.id); else n.add(c.id); return n })}>
+                    <Avatar name={chatName(c)} url={c.is_group ? c.avatar_url : c.peer_avatar} id={c.is_group ? c.id : c.peer_id} size={40} group={c.is_group} />
+                    <b className="ell">{chatName(c)}</b>
+                    <span className="tick">{on && <Icon n="check" size={16} />}</span>
+                  </button>
+                )
+              })}
             </div>
-            <div className="row end"><button className="btn ghost" onClick={() => setFwdMsg(null)}>{t('cancel')}</button></div>
+            <div className="row end">
+              <button className="btn ghost" onClick={closeFwd}>{t('cancel')}</button>
+              <button className="btn" disabled={!fwdTo.size || fwdBusy} onClick={sendFwd}>{t('send')}{fwdTo.size > 1 ? ` (${fwdTo.size})` : ''}</button>
+            </div>
           </div>
         </div>
       )}

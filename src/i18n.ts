@@ -156,6 +156,9 @@ const en = {
   callEnded: 'Call ended',
   camDenied: 'Allow the microphone (and camera) to call.',
   inCall: 'You are already in a call.',
+  send: 'Send',
+  react: 'Reaction',
+  moreEmoji: 'More emoji',
 }
 type Dict = typeof en
 
@@ -305,6 +308,9 @@ const ru: Dict = {
   callEnded: 'Звонок завершён',
   camDenied: 'Разрешите микрофон (и камеру), чтобы звонить.',
   inCall: 'Вы уже разговариваете.',
+  send: 'Отправить',
+  react: 'Реакция',
+  moreEmoji: 'Ещё эмодзи',
 }
 
 const tg: Dict = {
@@ -453,6 +459,9 @@ const tg: Dict = {
   callEnded: 'Занг анҷом ёфт',
   camDenied: 'Барои занг микрофон (ва камера)-ро иҷозат диҳед.',
   inCall: 'Шумо аллакай дар занг ҳастед.',
+  send: 'Фиристодан',
+  react: 'Аксуламал',
+  moreEmoji: 'Эмодзиҳои дигар',
 }
 
 const fa: Dict = {
@@ -601,6 +610,9 @@ const fa: Dict = {
   callEnded: 'تماس تمام شد',
   camDenied: 'برای تماس، اجازهٔ میکروفون (و دوربین) را بدهید.',
   inCall: 'الان در یک تماس هستید.',
+  send: 'ارسال',
+  react: 'واکنش',
+  moreEmoji: 'ایموجی‌های بیشتر',
 }
 
 const ar: Dict = {
@@ -749,6 +761,9 @@ const ar: Dict = {
   callEnded: 'انتهت المكالمة',
   camDenied: 'اسمح بالميكروفون (والكاميرا) لإجراء المكالمة.',
   inCall: 'أنت في مكالمة بالفعل.',
+  send: 'إرسال',
+  react: 'تفاعل',
+  moreEmoji: 'المزيد من الرموز',
 }
 
 const tr: Dict = {
@@ -897,6 +912,9 @@ const tr: Dict = {
   callEnded: 'Arama bitti',
   camDenied: 'Arama için mikrofona (ve kameraya) izin verin.',
   inCall: 'Zaten bir aramadasınız.',
+  send: 'Gönder',
+  react: 'Tepki',
+  moreEmoji: 'Daha fazla emoji',
 }
 
 const dicts: Record<Lang, Dict> = { en, ru, tg, fa, ar, tr }

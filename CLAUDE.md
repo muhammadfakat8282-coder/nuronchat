@@ -52,6 +52,8 @@ Edge Function `turn` (verify_jwt on) returns STUN + Cloudflare TURN credentials.
 app_keys.turn_id / turn_token (0013; the secrets form was paused), env secrets CF_TURN_KEY_ID / CF_TURN_API_TOKEN win
 if set. Key works (credentials generated); owner's Cloudflare account has a card, 1000 GB/month free. Tested with two headless browsers (fake camera): video both
 ways, decline, cancel -> missed. Not yet tested on real phones.
+Message menu (screens/MsgMenu.tsx): long press lifts the bubble (DOM clone) over a blurred chat, quick reactions +
+full emoji sheet (src/emoji.ts; 0014 allows any emoji), actions below. Forward picks several chats with search.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
 
