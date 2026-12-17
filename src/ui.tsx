@@ -104,11 +104,21 @@ export const Toasts = () => {
 }
 
 export const Logo = ({ size = 56 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-    <rect width="64" height="64" rx="18" fill="#0B1220" />
-    <path d="M14 46V22a6 6 0 016-6h24a6 6 0 016 6v14a6 6 0 01-6 6H24l-10 8z" fill="#22D3EE" />
-    <path d="M23 35V23l14 12V23" fill="none" stroke="#0B1220" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="47" cy="17" r="5" fill="#F5B83D" />
+  <svg width={size} height={size} viewBox="0 0 512 512" aria-hidden="true">
+    <defs>
+      <radialGradient id="nl-bg" cx=".5" cy=".42" r=".75"><stop offset="0" stopColor="#16243F" /><stop offset=".6" stopColor="#0B1220" /><stop offset="1" stopColor="#070B15" /></radialGradient>
+      <linearGradient id="nl-bub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#7DF0FF" /><stop offset=".45" stopColor="#22D3EE" /><stop offset="1" stopColor="#0EA5E9" /></linearGradient>
+      <radialGradient id="nl-dot" cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#FFE6A3" /><stop offset="1" stopColor="#F5A623" /></radialGradient>
+      <filter id="nl-glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="22" /></filter>
+      <filter id="nl-glow2" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="14" /></filter>
+    </defs>
+    <rect width="512" height="512" rx="115" fill="url(#nl-bg)" />
+    <path d="M112 352V176a48 48 0 0148-48h192a48 48 0 0148 48v112a48 48 0 01-48 48H192l-80 64z" fill="#22D3EE" opacity=".55" filter="url(#nl-glow)" />
+    <path d="M112 352V176a48 48 0 0148-48h192a48 48 0 0148 48v112a48 48 0 01-48 48H192l-80 64z" fill="url(#nl-bub)" />
+    <path d="M117 240V176a43 43 0 0143-43h130" fill="none" stroke="#fff" strokeOpacity=".5" strokeWidth="6" strokeLinecap="round" />
+    <path d="M184 280V184l112 96V184" fill="none" stroke="#06202A" strokeWidth="32" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="376" cy="136" r="40" fill="#F5B83D" opacity=".7" filter="url(#nl-glow2)" />
+    <circle cx="376" cy="136" r="40" fill="url(#nl-dot)" />
   </svg>
 )
 
