@@ -333,3 +333,9 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .cb small { font-size: 12.5px; opacity: .9 }
 .callpill { position: fixed; z-index: 60; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: min(92vw, 360px); padding: 8px 16px; border-radius: 99px; background: #16a34a; color: #fff; box-shadow: 0 4px 16px #0004; font-size: 14px }
 .callpill span { font-variant-numeric: tabular-nums; opacity: .9 }
+
+/* Long press opens the message menu: on touch screens don't also select text or show the system callout (Copy is in the menu). */
+.ctxmenu, .ctxmenu * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+@media (pointer: coarse) {
+  .msgs .msg, .msgs .bub, .msgs .bub * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+}
