@@ -47,8 +47,10 @@ export const Login = () => {
     setBy(how); setStep('code'); setCode(''); setWait(60)
     setTimeout(() => codeRef.current?.focus(), 50)
   }
+  // SMS codes have 6 digits; email codes 6 to 10 (8 by default in Supabase).
+  const len = by === 'email' ? 8 : 6
   const verify = async (c = code) => {
-    if (c.length !== 6 || busy) return
+    if (c.length < 6 || busy) return
     setBusy(true); setErr('')
     const { error } = by === 'email'
       ? await sb.auth.verifyOtp({ email: mail, token: c, type: 'email' })
@@ -123,11 +125,11 @@ export const Login = () => {
       <h2>{t('codeTitle')}</h2>
       <p className="muted">{t(by === 'email' ? 'codeHintEmail' : 'codeHint', { p: '\u2066' + (by === 'email' ? mail : full) + '\u2069' })}</p>
       <form className="form" onSubmit={(e) => { e.preventDefault(); verify() }}>
-        <input ref={codeRef} id="otp" className="otp" dir="ltr" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
+        <input ref={codeRef} id="otp" className="otp" dir="ltr" inputMode="numeric" autoComplete="one-time-code" maxLength={by === 'email' ? 10 : 6} value={code}
           aria-label={t('codeTitle')}
-          onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(v); if (v.length === 6) verify(v) }} />
+          onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, by === 'email' ? 10 : 6); setCode(v); if (v.length === len) verify(v) }} />
         {err && <p className="err" role="alert">{err}</p>}
-        <button className="btn big" disabled={code.length !== 6 || busy}>{busy ? '…' : t('verify')}</button>
+        <button className="btn big" disabled={code.length < 6 || busy}>{busy ? '…' : t('verify')}</button>
         <div className="row between">
           <button type="button" className="link" onClick={() => setStep(by)}>{t(by === 'email' ? 'wrongEmail' : 'wrongNumber')}</button>
           <button type="button" className="link" disabled={wait > 0 || busy} onClick={() => send()}>{wait > 0 ? t('resendIn', { s: wait }) : t('resend')}</button>
