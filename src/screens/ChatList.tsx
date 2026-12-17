@@ -13,9 +13,12 @@ export const chatName = (c: ChatRow) => (c.is_group ? c.title || '' : c.peer_nam
 export const useChats = (uid: string) => {
   const [chats, setChats] = useState<ChatRow[] | null>(null)
   const timer = useRef(0)
+  const seq = useRef(0)
+  // Several loads can overlap (realtime, focus, after opening a chat): only the newest answer counts.
   const load = useCallback(async () => {
+    const n = ++seq.current
     const { data } = await sb.rpc('my_chats')
-    if (data) setChats(data as ChatRow[])
+    if (data && n === seq.current) setChats(data as ChatRow[])
   }, [])
   const soon = useCallback(() => { clearTimeout(timer.current); timer.current = window.setTimeout(load, 250) }, [load])
   useEffect(() => {

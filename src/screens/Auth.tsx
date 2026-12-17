@@ -182,7 +182,7 @@ export const ProfileForm = ({ me, onDone, first }: { me: Profile; onDone?: () =>
         <div className="phone" dir="ltr">
           <b>@</b>
           <input id="puser" value={user} maxLength={33} autoCapitalize="none" autoCorrect="off" spellCheck={false}
-            onChange={(e) => { setUser(e.target.value.replace(/[^A-Za-z0-9_@]/g, '').toLowerCase()); setUErr('') }} placeholder="ali_karimi" />
+            onChange={(e) => { setUser(e.target.value.replace(/[^A-Za-z0-9_@]/g, '').toLowerCase()); setUErr('') }} placeholder="alex_99" />
         </div>
         <small className={uErr || (user && !uOk) ? 'err' : 'muted'}>{uErr || (user && !uOk ? t('userBad') : t('usernameHint'))}</small>
       </label>

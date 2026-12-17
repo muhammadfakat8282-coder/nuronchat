@@ -102,8 +102,16 @@ const Main = ({ me }: { me: Profile }) => {
   useEffect(() => { document.title = unread ? `(${unread}) Nuronchat` : 'Nuronchat' }, [unread])
 
   const chat = 'id' in view ? chats?.find((c) => c.id === view.id) : undefined
-  // A chat that disappeared (left the group) closes its pane.
-  useEffect(() => { if ('id' in view && chats && !chat) setView({ k: 'none' }) }, [chats, chat, view])
+  // A chat that disappeared (left the group, deleted) closes its pane; one that is still loading does not.
+  const seen = useRef<string | null>(null)
+  const retried = useRef<string | null>(null)
+  useEffect(() => {
+    if (!('id' in view)) { seen.current = null; return }
+    if (chat) { seen.current = view.id; return }
+    if (!chats) return
+    if (seen.current !== view.id && retried.current !== view.id) { retried.current = view.id; reload(); return }
+    setView({ k: 'none' })
+  }, [chats, chat, view])
 
   let pane = (
     <div className="blank">

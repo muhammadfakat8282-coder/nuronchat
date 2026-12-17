@@ -10,7 +10,7 @@ import { chatName } from './ChatList'
 type Found = { id: string; name: string; avatar_url: string | null; phone: string | null; username?: string | null }
 
 /** Phone number box with a country picker that looks a person up. */
-const Lookup = ({ onFound }: { onFound: (p: Found) => void }) => {
+const Lookup = ({ onFound }: { onFound: (p: Found) => void | Promise<void> }) => {
   const [country, setCountry] = useState<Country>(guessCountry)
   const [num, setNum] = useState('')
   const [busy, setBusy] = useState(false)
@@ -23,9 +23,9 @@ const Lookup = ({ onFound }: { onFound: (p: Found) => void }) => {
     if (!can) return
     setBusy(true); setMiss(false)
     const { data } = await sb.rpc('find_user', { p: isUser ? '@' + raw.replace(/^@/, '').toLowerCase() : digits })
-    setBusy(false)
     const f = (data as Found[] | null)?.[0]
-    if (f) { onFound(f); setNum('') } else setMiss(true)
+    if (f) { await onFound(f); setNum('') } else setMiss(true)
+    setBusy(false)
   }
   return (
     <form className="form lookup" onSubmit={(e) => { e.preventDefault(); find() }}>
