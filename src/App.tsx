@@ -12,12 +12,16 @@ import { Avatar, Icon, Logo, toast, Toasts } from './ui'
 
 // An invite link (?join=TOKEN) is kept until the person has signed in, then offered once.
 const JOIN = 'nuronchat:join'
+// A personal link (?u=username) opens a chat with that person, also kept through sign-in.
+const USER = 'nuronchat:u'
 {
-  const tok = new URLSearchParams(location.search).get('join')
-  if (tok) {
-    try { localStorage.setItem(JOIN, tok) } catch { /* storage off */ }
-    history.replaceState(history.state, '', location.pathname)
-  }
+  const q = new URLSearchParams(location.search)
+  const tok = q.get('join'), u = q.get('u')
+  try {
+    if (tok) localStorage.setItem(JOIN, tok)
+    if (u) localStorage.setItem(USER, u)
+  } catch { /* storage off */ }
+  if (tok || u) history.replaceState(history.state, '', location.pathname)
 }
 type Invite = { id: string; title: string | null; avatar_url: string | null; members: number; joined: boolean }
 
@@ -71,6 +75,18 @@ const Main = ({ me }: { me: Profile }) => {
       if (!info) return toast(t('badLink'))
       if (info.joined) { toast(t('alreadyIn')); openRef.current(info.id); return }
       setInv({ tok: tok!, info })
+    })
+  }, [me.id])
+  // A pending personal link: open the chat with that person.
+  useEffect(() => {
+    let u: string | null = null
+    try { u = localStorage.getItem(USER); localStorage.removeItem(USER) } catch { /* storage off */ }
+    if (!u) return
+    sb.rpc('find_user', { p: '@' + u }).then(async ({ data }) => {
+      const p = (data as { id: string }[] | null)?.[0]
+      if (!p) return toast(u === me.username ? t('thisIsYou') : t('notFound'))
+      const { data: id } = await sb.rpc('open_direct', { other: p.id })
+      if (id) openRef.current(id as string)
     })
   }, [me.id])
   const join = async () => {
@@ -131,7 +147,7 @@ export default function App() {
   if (!ready) body = <div className="boot"><Logo size={72} /></div>
   else if (!session) body = <Login />
   else if (!me) body = <div className="boot"><Logo size={72} /></div>
-  else if (!me.name) body = <Setup me={me} />
+  else if (!me.name || !me.username) body = <Setup me={me} />
   else body = <Main me={me} />
   return <>{body}<Toasts /></>
 }

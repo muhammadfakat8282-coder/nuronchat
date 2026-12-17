@@ -9,7 +9,7 @@ export const sb = createClient(SB_URL || 'http://localhost', KEY || 'none', {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'nuronchat:auth' },
 })
 
-export type Profile = { id: string; phone: string | null; name: string; bio: string; avatar_url: string | null; last_seen: string }
+export type Profile = { id: string; phone: string | null; username?: string | null; name: string; bio: string; avatar_url: string | null; last_seen: string }
 export type ChatRow = {
   id: string; is_group: boolean; title: string | null; avatar_url: string | null; last_message_at: string
   peer_id: string | null; peer_name: string | null; peer_avatar: string | null; peer_phone: string | null
@@ -131,3 +131,7 @@ export const setBlock = async (id: string, on: boolean) => {
   if (error && error.code !== '23505') throw error
   blocked = new Set(blocked); if (on) blocked.add(id); else blocked.delete(id); tell()
 }
+
+/** How to show someone without a name yet: +phone or @username. */
+export const handle = (p: { phone?: string | null; username?: string | null }) => (p.username ? '@' + p.username : p.phone ? '+' + p.phone : '')
+export const USERNAME = /^[a-z][a-z0-9_]{3,31}$/

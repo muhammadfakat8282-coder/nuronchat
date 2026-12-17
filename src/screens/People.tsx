@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { COUNTRIES, flag, guessCountry, type Country } from '../countries'
 import { fmtSeen, LANGS, setLang, t, useLang } from '../i18n'
 import { disablePush, enablePush, pushState, refreshPush, type PushState } from '../push'
-import { sb, setBlock, shrink, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Profile } from '../sb'
+import { handle, sb, setBlock, shrink, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Profile } from '../sb'
 import { Avatar, Confirm, Header, Icon, toast } from '../ui'
 import { ProfileForm } from './Auth'
 import { chatName } from './ChatList'
 
-type Found = { id: string; name: string; avatar_url: string | null; phone: string }
+type Found = { id: string; name: string; avatar_url: string | null; phone: string | null; username?: string | null }
 
 /** Phone number box with a country picker that looks a person up. */
 const Lookup = ({ onFound }: { onFound: (p: Found) => void }) => {
@@ -16,11 +16,13 @@ const Lookup = ({ onFound }: { onFound: (p: Found) => void }) => {
   const [busy, setBusy] = useState(false)
   const [miss, setMiss] = useState(false)
   const raw = num.trim()
+  const isUser = /[A-Za-z_@]/.test(raw)
   const digits = raw.startsWith('+') ? raw.replace(/\D/g, '') : country.code + raw.replace(/\D/g, '').replace(/^0+/, '')
+  const can = isUser ? raw.replace(/^@/, '').length >= 4 : digits.length >= 8
   const find = async () => {
-    if (digits.length < 8) return
+    if (!can) return
     setBusy(true); setMiss(false)
-    const { data } = await sb.rpc('find_user', { p: digits })
+    const { data } = await sb.rpc('find_user', { p: isUser ? '@' + raw.replace(/^@/, '').toLowerCase() : digits })
     setBusy(false)
     const f = (data as Found[] | null)?.[0]
     if (f) { onFound(f); setNum('') } else setMiss(true)
@@ -28,13 +30,15 @@ const Lookup = ({ onFound }: { onFound: (p: Found) => void }) => {
   return (
     <form className="form lookup" onSubmit={(e) => { e.preventDefault(); find() }}>
       <label className="field">
-        <span>{t('findByPhone')}</span>
+        <span>{t('findPerson')}</span>
         <div className="phone" dir="ltr">
-          <select aria-label={t('country')} value={country.iso} onChange={(e) => setCountry(COUNTRIES.find((c) => c.iso === e.target.value)!)}>
-            {COUNTRIES.map((c) => <option key={c.iso} value={c.iso}>{flag(c.iso)} +{c.code}</option>)}
-          </select>
-          <input id="lookup" type="tel" inputMode="tel" autoFocus value={num} onChange={(e) => { setNum(e.target.value); setMiss(false) }} placeholder="90 123 4567" />
-          <button className="btn" disabled={busy || digits.length < 8}>{busy ? '…' : t('find')}</button>
+          {!isUser && (
+            <select aria-label={t('country')} value={country.iso} onChange={(e) => setCountry(COUNTRIES.find((c) => c.iso === e.target.value)!)}>
+              {COUNTRIES.map((c) => <option key={c.iso} value={c.iso}>{flag(c.iso)} +{c.code}</option>)}
+            </select>
+          )}
+          <input id="lookup" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus value={num} onChange={(e) => { setNum(e.target.value); setMiss(false) }} placeholder="@username · 90 123 4567" />
+          <button className="btn" disabled={busy || !can}>{busy ? '…' : t('find')}</button>
         </div>
       </label>
       {miss && <p className="muted">{t('notFound')}</p>}
@@ -42,10 +46,10 @@ const Lookup = ({ onFound }: { onFound: (p: Found) => void }) => {
   )
 }
 
-const Person = ({ p, right, onClick }: { p: { id: string; name: string; avatar_url: string | null; phone?: string | null }; right?: React.ReactNode; onClick?: () => void }) => (
+const Person = ({ p, right, onClick }: { p: { id: string; name: string; avatar_url: string | null; phone?: string | null; username?: string | null }; right?: React.ReactNode; onClick?: () => void }) => (
   <div className={`person${onClick ? ' tap' : ''}`} onClick={onClick}>
-    <Avatar name={p.name || '+' + p.phone} url={p.avatar_url} id={p.id} size={44} showOnline />
-    <div className="chat-m"><b className="ell">{p.name || '+' + p.phone}</b>{p.phone && <small className="muted" dir="ltr">+{p.phone}</small>}</div>
+    <Avatar name={p.name || handle(p)} url={p.avatar_url} id={p.id} size={44} showOnline />
+    <div className="chat-m"><b className="ell">{p.name || handle(p)}</b>{handle(p) && <small className="muted" dir="ltr">{handle(p)}</small>}</div>
     {right}
   </div>
 )
@@ -194,6 +198,7 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
         </div>
         {peer && (
           <div className="card">
+            {peer.username && <div className="kv"><small>{t('username')}</small><b dir="ltr">@{peer.username}</b></div>}
             {peer.phone && <div className="kv"><small>{t('phone')}</small><b dir="ltr">+{peer.phone}</b></div>}
             {peer.bio && <div className="kv"><small>{t('bio')}</small><span dir="auto">{peer.bio}</span></div>}
           </div>
@@ -250,7 +255,7 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
             </button>
           </div>
         )}
-        {askBlock && peer && <Confirm text={t('blockConfirm', { n: peer.name || '+' + peer.phone })} ok={t('block')} onOk={() => block(true)} onClose={() => setAskBlock(false)} />}
+        {askBlock && peer && <Confirm text={t('blockConfirm', { n: peer.name || handle(peer) })} ok={t('block')} onOk={() => block(true)} onClose={() => setAskBlock(false)} />}
         <div className="card">
           <button className="item danger" onClick={() => setAskClear(true)}><Icon n="trash" /> {t('deleteChat')}</button>
           {chat.is_group && <button className="item danger" onClick={() => setAsk(true)}><Icon n="logout" /> {t('leaveGroup')}</button>}
@@ -261,6 +266,28 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
       {person && <ProfileSheet p={person} me={me} onClose={() => setPerson(null)} onOpen={onOpen} />}
       {big && <PhotoView src={big} onClose={() => setBig('')} />}
     </section>
+  )
+}
+
+/** My personal link: anyone who opens it starts a chat with me. */
+export const myLink = (u: string) => `${location.origin}${location.pathname}?u=${u}`
+const MyLink = ({ u }: { u: string }) => {
+  const link = myLink(u)
+  const share = async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: 'Nuronchat', url: link })
+      else { await navigator.clipboard.writeText(link); toast(t('copied')) }
+    } catch { /* cancelled */ }
+  }
+  return (
+    <div className="card">
+      <div className="item"><Icon n="link" /> {t('myLink')}</div>
+      <div className="linkbox" dir="ltr">{link}</div>
+      <div className="row end pad-x">
+        <button className="link small" onClick={async () => { try { await navigator.clipboard.writeText(link); toast(t('copied')) } catch { /* blocked */ } }}>{t('copy')}</button>
+        <button className="link small" onClick={share}>{t('share')}</button>
+      </div>
+    </div>
   )
 }
 
@@ -281,6 +308,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack: () => void }) =>
       <div className="pad">
         <ProfileForm me={me} onDone={() => toast('✓')} />
         {me.phone && <p className="muted center" dir="ltr">+{me.phone}</p>}
+        {me.username && <MyLink u={me.username} />}
         <div className="card">
           <div className="item"><Icon n="globe" /> {t('language')}</div>
           <div className="langs">
@@ -327,9 +355,10 @@ export const ProfileSheet = ({ p, me, onClose, onOpen }: { p: Profile; me: Profi
   return (
     <div className="scrim" onClick={onClose}>
       <div className="dlg join" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-        <button className="avbtn" onClick={() => p.avatar_url && setBig(true)} aria-label={t('photo')}><Avatar name={p.name || '+' + p.phone} url={p.avatar_url} id={p.id} size={96} /></button>
-        <h3>{p.name || '+' + p.phone}</h3>
+        <button className="avbtn" onClick={() => p.avatar_url && setBig(true)} aria-label={t('photo')}><Avatar name={p.name || handle(p)} url={p.avatar_url} id={p.id} size={96} /></button>
+        <h3>{p.name || handle(p)}</h3>
         <p className="muted">{on ? <span className="acc">{t('online')}</span> : fmtSeen(new Date(p.last_seen))}</p>
+        {p.username && <p dir="ltr">@{p.username}</p>}
         {p.phone && <p dir="ltr">+{p.phone}</p>}
         {p.bio && <p dir="auto" className="muted">{p.bio}</p>}
         <div className="row end">

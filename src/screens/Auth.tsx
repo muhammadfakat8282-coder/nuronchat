@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { COUNTRIES, flag, guessCountry, type Country } from '../countries'
 import { LANGS, setLang, t, useLang } from '../i18n'
-import { configured, loadMe, sb, shrink, uploadAvatar, type Profile } from '../sb'
+import { configured, loadMe, sb, shrink, uploadAvatar, USERNAME, type Profile } from '../sb'
 import { Avatar, Icon, Logo } from '../ui'
 
 const Langs = () => {
@@ -17,7 +17,9 @@ const Langs = () => {
 
 export const Login = () => {
   useLang()
-  const [step, setStep] = useState<'hi' | 'phone' | 'code'>('hi')
+  const [step, setStep] = useState<'hi' | 'email' | 'phone' | 'code'>('hi')
+  const [by, setBy] = useState<'email' | 'phone'>('email')
+  const [email, setEmail] = useState('')
   const [country, setCountry] = useState<Country>(guessCountry)
   const [num, setNum] = useState('')
   const [code, setCode] = useState('')
@@ -29,22 +31,28 @@ export const Login = () => {
   const digits = num.replace(/\D/g, '').replace(/^0+/, '')
   const full = `+${country.code}${digits}`
   const ok = digits.length >= 6 && digits.length <= 13
+  const mail = email.trim().toLowerCase()
+  const okMail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)
 
   useEffect(() => { if (wait > 0) { const id = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(id) } }, [wait])
 
-  const send = async () => {
-    if (!ok || busy) return
+  const send = async (how = by) => {
+    if ((how === 'email' ? !okMail : !ok) || busy) return
     setBusy(true); setErr('')
-    const { error } = await sb.auth.signInWithOtp({ phone: full })
+    const { error } = how === 'email'
+      ? await sb.auth.signInWithOtp({ email: mail, options: { shouldCreateUser: true } })
+      : await sb.auth.signInWithOtp({ phone: full })
     setBusy(false)
-    if (error) return setErr(t('smsFail'))
-    setStep('code'); setCode(''); setWait(60)
+    if (error) return setErr(t(how === 'email' ? 'emailFail' : 'smsFail'))
+    setBy(how); setStep('code'); setCode(''); setWait(60)
     setTimeout(() => codeRef.current?.focus(), 50)
   }
   const verify = async (c = code) => {
     if (c.length !== 6 || busy) return
     setBusy(true); setErr('')
-    const { error } = await sb.auth.verifyOtp({ phone: full, token: c, type: 'sms' })
+    const { error } = by === 'email'
+      ? await sb.auth.verifyOtp({ email: mail, token: c, type: 'email' })
+      : await sb.auth.verifyOtp({ phone: full, token: c, type: 'sms' })
     setBusy(false)
     if (error) { setErr(t('badCode')); setCode('') }
   }
@@ -62,16 +70,34 @@ export const Login = () => {
       <p className="lead">{t('tagline')}</p>
       <Langs />
       {!configured && <p className="note">{t('noConfig')}</p>}
-      <button className="btn big" disabled={!configured} onClick={() => setStep('phone')}>{t('start')}</button>
+      <button className="btn big" disabled={!configured} onClick={() => setStep('email')}>{t('start')}</button>
+    </main>
+  )
+
+  if (step === 'email') return (
+    <main className="auth">
+      <button className="icon flip top" onClick={() => setStep('hi')} aria-label={t('back')}><Icon n="back" /></button>
+      <h2>{t('emailTitle')}</h2>
+      <p className="muted">{t('emailHint')}</p>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); send('email') }}>
+        <label className="field">
+          <span>{t('email')}</span>
+          <input id="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" dir="ltr" autoFocus value={email}
+            onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
+        </label>
+        {err && <p className="err" role="alert">{err}</p>}
+        <button className="btn big" disabled={!okMail || busy}>{busy ? '…' : t('next')}</button>
+        <button type="button" className="link" onClick={() => { setErr(''); setStep('phone') }}>{t('usePhone')}</button>
+      </form>
     </main>
   )
 
   if (step === 'phone') return (
     <main className="auth">
-      <button className="icon flip top" onClick={() => setStep('hi')} aria-label={t('back')}><Icon n="back" /></button>
+      <button className="icon flip top" onClick={() => setStep('email')} aria-label={t('back')}><Icon n="back" /></button>
       <h2>{t('phoneTitle')}</h2>
       <p className="muted">{t('phoneHint')}</p>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); send() }}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); send('phone') }}>
         <label className="field">
           <span>{t('country')}</span>
           <select id="country" value={`${country.iso}`} onChange={(e) => setCountry(COUNTRIES.find((c) => c.iso === e.target.value)!)}>
@@ -93,9 +119,9 @@ export const Login = () => {
 
   return (
     <main className="auth">
-      <button className="icon flip top" onClick={() => setStep('phone')} aria-label={t('back')}><Icon n="back" /></button>
+      <button className="icon flip top" onClick={() => setStep(by)} aria-label={t('back')}><Icon n="back" /></button>
       <h2>{t('codeTitle')}</h2>
-      <p className="muted">{t('codeHint', { p: '\u2066' + full + '\u2069' })}</p>
+      <p className="muted">{t(by === 'email' ? 'codeHintEmail' : 'codeHint', { p: '\u2066' + (by === 'email' ? mail : full) + '\u2069' })}</p>
       <form className="form" onSubmit={(e) => { e.preventDefault(); verify() }}>
         <input ref={codeRef} id="otp" className="otp" dir="ltr" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
           aria-label={t('codeTitle')}
@@ -103,8 +129,8 @@ export const Login = () => {
         {err && <p className="err" role="alert">{err}</p>}
         <button className="btn big" disabled={code.length !== 6 || busy}>{busy ? '…' : t('verify')}</button>
         <div className="row between">
-          <button type="button" className="link" onClick={() => setStep('phone')}>{t('wrongNumber')}</button>
-          <button type="button" className="link" disabled={wait > 0 || busy} onClick={send}>{wait > 0 ? t('resendIn', { s: wait }) : t('resend')}</button>
+          <button type="button" className="link" onClick={() => setStep(by)}>{t(by === 'email' ? 'wrongEmail' : 'wrongNumber')}</button>
+          <button type="button" className="link" disabled={wait > 0 || busy} onClick={() => send()}>{wait > 0 ? t('resendIn', { s: wait }) : t('resend')}</button>
         </div>
       </form>
     </main>
@@ -117,7 +143,11 @@ export const ProfileForm = ({ me, onDone, first }: { me: Profile; onDone?: () =>
   const [name, setName] = useState(me.name)
   const [bio, setBio] = useState(me.bio)
   const [url, setUrl] = useState(me.avatar_url)
+  const [user, setUser] = useState(me.username || '')
+  const [uErr, setUErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const uname = user.trim().replace(/^@/, '').toLowerCase()
+  const uOk = USERNAME.test(uname)
   const pick = async (f?: File) => {
     if (!f) return
     setBusy(true)
@@ -125,9 +155,10 @@ export const ProfileForm = ({ me, onDone, first }: { me: Profile; onDone?: () =>
     setBusy(false)
   }
   const save = async () => {
-    if (!name.trim()) return
-    setBusy(true)
-    await sb.from('profiles').update({ name: name.trim(), bio: bio.trim(), avatar_url: url }).eq('id', me.id)
+    if (!name.trim() || !uOk) return
+    setBusy(true); setUErr('')
+    const { error } = await sb.from('profiles').update({ name: name.trim(), bio: bio.trim(), avatar_url: url, username: uname }).eq('id', me.id)
+    if (error) { setBusy(false); setUErr(t(error.code === '23505' ? 'userTaken' : 'error')); return }
     await loadMe()
     setBusy(false)
     onDone?.()
@@ -144,13 +175,22 @@ export const ProfileForm = ({ me, onDone, first }: { me: Profile; onDone?: () =>
         <span>{t('yourName')}</span>
         <input id="pname" value={name} maxLength={64} autoFocus={first} onChange={(e) => setName(e.target.value)} />
       </label>
+      <label className="field">
+        <span>{t('username')}</span>
+        <div className="phone" dir="ltr">
+          <b>@</b>
+          <input id="puser" value={user} maxLength={33} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            onChange={(e) => { setUser(e.target.value.replace(/[^A-Za-z0-9_@]/g, '').toLowerCase()); setUErr('') }} placeholder="ali_karimi" />
+        </div>
+        <small className={uErr || (user && !uOk) ? 'err' : 'muted'}>{uErr || (user && !uOk ? t('userBad') : t('usernameHint'))}</small>
+      </label>
       {!first && (
         <label className="field">
           <span>{t('bio')}</span>
           <input id="pbio" value={bio} maxLength={140} onChange={(e) => setBio(e.target.value)} />
         </label>
       )}
-      <button className="btn big" disabled={!name.trim() || busy}>{first ? t('done') : t('save')}</button>
+      <button className="btn big" disabled={!name.trim() || !uOk || busy}>{first ? t('done') : t('save')}</button>
     </form>
   )
 }
