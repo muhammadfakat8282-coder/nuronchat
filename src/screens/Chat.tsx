@@ -252,6 +252,15 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     if (prevHeight.current) { el.scrollTop += el.scrollHeight - prevHeight.current; prevHeight.current = 0 }
     else if (stick.current) el.scrollTop = el.scrollHeight
   }, [msgs])
+  // Photos, videos and fonts load after the first paint and make the list taller: keep following the bottom.
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => { if (stick.current && !prevHeight.current) el.scrollTop = el.scrollHeight })
+    ro.observe(el)
+    for (const c of el.children) ro.observe(c)
+    return () => ro.disconnect()
+  }, [msgs])
   const onScroll = () => {
     const el = scroller.current!
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
