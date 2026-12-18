@@ -55,7 +55,7 @@ ways, decline, cancel -> missed. Not yet tested on real phones.
 Message menu (screens/MsgMenu.tsx): long press lifts the bubble (DOM clone) over a blurred chat, quick reactions +
 full emoji sheet (src/emoji.ts; 0014 allows any emoji), actions below. Forward picks several chats with search.
 Email sign-in (owner chose email for now, no SMS yet): Login starts with email OTP (signInWithOtp email, 8-digit code,
-verifyOtp type 'email'); phone link kept for the test numbers. Usernames (0015): profiles.username unique ^[a-z][a-z0-9_]{3,31}$,
+verifyOtp type 'email'); phone link kept for the test numbers, hidden unless the app was opened once with ?phone (localStorage nuronchat:phone). Usernames (0015): profiles.username unique ^[a-z][a-z0-9_]{3,31}$,
 required at Setup; find_user takes @username or phone digits; personal link ?u=username opens a chat (Settings > Your link).
 Email goes through custom SMTP = Resend (smtp.resend.com, domain nuronix.tech verified in the connected Resend account, sender login@nuronix.tech);
 owner sets SMTP + email templates (supabase/templates/code.html, needs {{ .Token }}) in the dashboard (auth API is 403).

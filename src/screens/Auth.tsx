@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { COUNTRIES, flag, guessCountry, type Country } from '../countries'
 import { LANGS, setLang, t, useLang } from '../i18n'
 import { Crop } from './Crop'
+
+// Phone sign-in is for the test numbers only (no SMS provider yet): open the app once with ?phone to show it.
+if (new URLSearchParams(location.search).has('phone')) localStorage.setItem('nuronchat:phone', '1')
+const PHONE = localStorage.getItem('nuronchat:phone') === '1'
 import { configured, loadMe, sb, uploadAvatar, USERNAME, type Profile } from '../sb'
 import { Avatar, Icon, Logo } from '../ui'
 
@@ -90,7 +94,7 @@ export const Login = () => {
         </label>
         {err && <p className="err" role="alert">{err}</p>}
         <button className="btn big" disabled={!okMail || busy}>{busy ? '…' : t('next')}</button>
-        <button type="button" className="link" onClick={() => { setErr(''); setStep('phone') }}>{t('usePhone')}</button>
+        {PHONE && <button type="button" className="link" onClick={() => { setErr(''); setStep('phone') }}>{t('usePhone')}</button>}
       </form>
     </main>
   )
