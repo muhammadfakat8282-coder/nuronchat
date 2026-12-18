@@ -360,7 +360,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
         <p className="muted center small">Nuronchat · Nuronix</p>
       </div>
       {del && <Confirm text={t('deleteAccountConfirm')} ok={t('deleteForGood')} onOk={removeAccount} onClose={() => setDel(false)} />}
-      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); await sb.auth.signOut() }} onClose={() => setAsk(false)} />}
+      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); await sb.auth.signOut(); localStorage.removeItem('nuronchat:urls') }} onClose={() => setAsk(false)} />}
     </section>
   )
 }

@@ -75,6 +75,9 @@ Group calls (0017): table gcalls (chat, started_by, video, ended_at), INSERT rin
 Mesh WebRTC up to 6 people (src/gcall.ts, screens/GroupCall.tsx): presence on private channel gcall:<id>, the smaller id
 offers; last one out sets ended_at; an open call with nobody in it is closed as stale. Chat shows a green Join bar.
 Tested with 3 headless browsers (all see 3 videos). One-to-one calls treat a group call as busy.
+Check-up (session 3): Chat fetches missed messages when the app comes back (visibility/online); retry re-uploads files;
+one caption for several photos; a group call still ringing rings when the app is opened; 0018 = advisor speed fixes
+((select auth.uid()) in policies, foreign key indexes). The security definer warnings are on purpose (RPCs).
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.

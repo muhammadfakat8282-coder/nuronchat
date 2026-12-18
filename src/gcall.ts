@@ -44,6 +44,8 @@ const pendingIce = new Map<string, RTCIceCandidateInit[]>()
 let ringTimer = 0
 let iceList: RTCIceServer[] = []
 let ringTone = 0
+// Calls already answered, left or said no to here: they do not ring again when the app comes back to the front.
+const said = new Set<string>()
 
 const send = (m: Sig) => chan?.send({ type: 'broadcast', event: 'sig', payload: m })
 
@@ -170,8 +172,18 @@ const enter = async (row: Row, title: string, video: boolean, fresh: boolean): P
   ch.on('broadcast', { event: 'sig' }, ({ payload }) => { if (chan === ch) onSig(payload as Sig) })
     .on('presence', { event: 'sync' }, () => { synced(); if (chan === ch) onPresence() })
   return new Promise((done) => {
+    let first = true
     ch.subscribe(async (s) => {
-      if (s !== 'SUBSCRIBED' || chan !== ch) return
+      if (chan !== ch) return
+      // Could not open the channel at all: give up instead of waiting forever.
+      if (first && (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT')) {
+        first = false; chan = null; sb.removeChannel(ch)
+        cur?.local?.getTracks().forEach((t) => t.stop()); set(null); done('error'); return
+      }
+      if (s !== 'SUBSCRIBED') return
+      // A reconnect later on only shows up again in presence.
+      if (!first) { ch.track({ id: me.id, name: me.name, avatar: me.avatar }); return }
+      first = false
       // Who is already here? Wait for the first presence list, then count the others before showing up.
       await firstSync
       const others = Object.keys(ch.presenceState()).filter((k) => k !== me.id).length
@@ -192,6 +204,7 @@ const enter = async (row: Row, title: string, video: boolean, fresh: boolean): P
 const finish = (end: 'full' | 'ended') => {
   const c = cur
   if (!c || c.phase === 'ended') return
+  said.add(c.id)
   ring(false); clearTimeout(ringTimer)
   for (const id of [...pcs.keys()]) { pcs.get(id)?.close(); pcs.delete(id) }
   pendingIce.clear(); info.clear()
@@ -237,7 +250,7 @@ export const acceptGroup = async () => {
   if (!row || row.id !== c.id) { set(null); return 'gone' }
   return enter(row, c.title, c.video, true)
 }
-export const declineGroup = () => { if (cur?.phase === 'ringing') { ring(false); clearTimeout(ringTimer); set(null) } }
+export const declineGroup = () => { if (cur?.phase === 'ringing') { said.add(cur.id); ring(false); clearTimeout(ringTimer); set(null) } }
 export const leaveGroup = () => finish('ended')
 
 export const gToggleMute = () => {
@@ -270,7 +283,7 @@ export const gFlipCam = async () => {
 
 // ---------- incoming ----------
 const ringIn = async (r: Row) => {
-  if (r.ended_at || r.started_by === me.id) return
+  if (r.ended_at || r.started_by === me.id || said.has(r.id)) return
   if (Date.now() - new Date(r.created_at).getTime() > RING_MS) return
   if ((cur && cur.phase !== 'ended') || isInCall()) return
   const [{ data: ch }, { data: p }] = await Promise.all([
@@ -293,9 +306,17 @@ export const watchGroupCalls = (user: Person) => {
       const r = e.new as Row
       if (cur?.id === r.id && cur.phase === 'ringing' && r.ended_at) { ring(false); clearTimeout(ringTimer); set(null) }
     })
-    .subscribe()
+    .subscribe((s) => { if (s === 'SUBSCRIBED') check() })
+  // Opened (or brought back) while a group call is still ringing, e.g. from its notification: ring here too.
+  const check = async () => {
+    if (document.visibilityState !== 'visible' || (cur && cur.phase !== 'ended')) return
+    const { data } = await sb.from('gcalls').select('*').is('ended_at', null).neq('started_by', user.id)
+      .gt('created_at', new Date(Date.now() - RING_MS).toISOString()).order('created_at', { ascending: false }).limit(1)
+    if (data?.[0]) ringIn(data[0] as Row)
+  }
+  document.addEventListener('visibilitychange', check)
   const leave = () => { if (cur && cur.phase !== 'ended' && cur.phase !== 'ringing') finish('ended') }
   addEventListener('pagehide', leave)
-  return () => { sb.removeChannel(ch); removeEventListener('pagehide', leave); leave() }
+  return () => { sb.removeChannel(ch); document.removeEventListener('visibilitychange', check); removeEventListener('pagehide', leave); leave() }
 }
 export const setGroupCallMe = (user: Person) => { me = user }

@@ -157,6 +157,8 @@ const Chips = ({ all, mine, onTap }: { all: Record<string, string>; mine?: strin
 export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Profile; chat: ChatRow; chats: ChatRow[]; at?: string; onOpen: (id: string, at?: string) => void; onBack: () => void; onInfo: () => void }) => {
   useLang()
   const [msgs, setMsgs] = useState<Message[]>([])
+  const msgsRef = useRef(msgs)
+  msgsRef.current = msgs
   const [members, setMembers] = useState<Member[]>([])
   const [more, setMore] = useState(true)
   const [loading, setLoading] = useState(true)
@@ -245,7 +247,25 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
       .on('broadcast', { event: 'typing' }, ({ payload }) => setTypers((ty) => ({ ...ty, [payload.id]: Date.now() })))
       .subscribe()
     chan.current = ch
-    return () => { live = false; sb.removeChannel(ch); chan.current = null }
+    // Back from the background or the network: fetch what came in meanwhile (realtime may have been asleep).
+    const catchUp = async () => {
+      if (document.visibilityState !== 'visible') return
+      const since = [...msgsRef.current].reverse().find((x) => !x.pending && !x.failed)?.created_at
+      if (!since) return
+      const { data } = await sb.from('messages').select('*').eq('chat_id', chat.id).gte('created_at', since).order('created_at').limit(200)
+      if (!live || !data?.length) return
+      setMsgs((xs) => {
+        const got = new Map((data as Message[]).map((x) => [x.id, x]))
+        const next = xs.map((x) => (got.has(x.id) ? { ...got.get(x.id)!, localUrl: x.localUrl, localThumb: x.localThumb } : x))
+        const have = new Set(xs.map((x) => x.id))
+        const add = (data as Message[]).filter((x) => !have.has(x.id))
+        return add.length ? [...next, ...add].sort((a, b) => (a.pending ? 1 : 0) - (b.pending ? 1 : 0) || a.created_at.localeCompare(b.created_at)) : next
+      })
+      loadMembers()
+    }
+    document.addEventListener('visibilitychange', catchUp)
+    addEventListener('online', catchUp)
+    return () => { live = false; sb.removeChannel(ch); chan.current = null; document.removeEventListener('visibilitychange', catchUp); removeEventListener('online', catchUp) }
   }, [chat.id, me.id])
 
   // Forget typists after 5 s of silence.
@@ -409,6 +429,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const toggleHd = () => setHd((v) => { localStorage.setItem('nuronchat:hd', v ? '0' : '1'); return !v })
 
   const sendFiles = async (files: File[], big: boolean) => {
+    let caption = text.trim()
     for (const f of files) {
       if (f.size > 50 * 1048576) { toast(t('tooBig')); continue }
       if (/^video\//.test(f.type)) { await sendVideo(f); continue }
@@ -418,8 +439,8 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
       const id = uuid()
       const ext = isImg && f.type !== 'image/gif' ? 'jpg' : (f.name.split('.').pop() || 'bin').replace(/[^a-z0-9]/gi, '').slice(0, 8)
       const path = `${chat.id}/${id}.${ext}`
-      const m: Message = { ...base(), id, kind: isImg ? 'image' : 'file', body: isImg ? text.trim() : f.name, media_path: path, media_name: f.name, media_size: blob.size, localUrl: URL.createObjectURL(blob) }
-      if (isImg) setText('')
+      const m: Message = { ...base(), id, kind: isImg ? 'image' : 'file', body: isImg ? caption : f.name, media_path: path, media_name: f.name, media_size: blob.size, localUrl: URL.createObjectURL(blob) }
+      if (isImg) { setText(''); caption = '' }
       setReply(null)
       stick.current = true
       setMsgs((xs) => [...xs, m])
@@ -497,7 +518,21 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   // Leaving the chat throws an unfinished recording away.
   useEffect(() => () => stopRec(false), [chat.id])
 
-  const retry = (m: Message) => { setMsgs((xs) => xs.filter((x) => x.id !== m.id)); insert({ ...m, pending: true, failed: false }) }
+  // Try a failed message again; a photo, video or voice note is uploaded again first (an existing file is fine).
+  const retry = async (m: Message) => {
+    setMsgs((xs) => xs.map((x) => (x.id === m.id ? { ...x, pending: true, failed: false } : x)))
+    const put = async (path: string | null | undefined, local: string | undefined, type?: string) => {
+      if (!path || !local) return true
+      const blob = await fetch(local).then((r) => r.blob()).catch(() => null)
+      if (!blob) return false
+      const { error } = await sb.storage.from('media').upload(path, blob, { contentType: type || blob.type || 'application/octet-stream' })
+      return !error || /exist|duplicate/i.test(error.message)
+    }
+    const ok = (await put(m.thumb, m.localThumb, 'image/jpeg')) && (await put(m.media_path, m.localUrl, m.kind === 'image' && m.media_path?.endsWith('.jpg') ? 'image/jpeg' : undefined))
+    if (!ok) { setMsgs((xs) => xs.map((x) => (x.id === m.id ? { ...x, pending: false, failed: true } : x))); return }
+    setMsgs((xs) => xs.filter((x) => x.id !== m.id))
+    await insert({ ...m, pending: true, failed: false })
+  }
   const remove = async (m: Message) => {
     setMsgs((xs) => xs.map((x) => (x.id === m.id ? { ...x, deleted: true, body: '' } : x)))
     await sb.from('messages').update({ deleted: true }).eq('id', m.id)
