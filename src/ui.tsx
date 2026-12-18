@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { t } from './i18n'
-import { useOnline } from './sb'
+import { setMute, useOnline } from './sb'
 
 const P = {
   back: 'M15 5l-7 7 7 7',
@@ -96,6 +96,30 @@ export const Confirm = ({ text, ok, onOk, onClose }: { text: string; ok: string;
     </div>
   </div>
 )
+
+/** Mute a chat: for 8 hours, a week or always; or switch the sound back on. `done` gets the new state. */
+export const MuteSheet = ({ chat, uid, muted, onDone, onClose }: { chat: string; uid: string; muted: boolean; onDone?: (until: Date | null | false) => void; onClose: () => void }) => {
+  const go = async (until: Date | null | false) => {
+    onClose()
+    try { await setMute(chat, uid, until); onDone?.(until) } catch { toast(t('error')) }
+  }
+  const later = (h: number) => new Date(Date.now() + h * 3600e3)
+  return (
+    <div className="scrim" onClick={onClose}>
+      <div className="dlg mutes" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        {muted ? (
+          <button className="item" onClick={() => go(false)}><Icon n="bell" /> {t('unmute')}</button>
+        ) : (<>
+          <h3>{t('muteFor')}</h3>
+          <button className="item" onClick={() => go(later(8))}><Icon n="bellOff" /> {t('mute8h')}</button>
+          <button className="item" onClick={() => go(later(24 * 7))}><Icon n="bellOff" /> {t('mute1w')}</button>
+          <button className="item" onClick={() => go(null)}><Icon n="bellOff" /> {t('muteAlways')}</button>
+        </>)}
+        <div className="row end"><button className="btn ghost" onClick={onClose}>{t('cancel')}</button></div>
+      </div>
+    </div>
+  )
+}
 
 let toastSet: ((s: string) => void) | null = null
 export const toast = (s: string) => toastSet?.(s)

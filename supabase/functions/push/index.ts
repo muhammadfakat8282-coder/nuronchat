@@ -117,6 +117,9 @@ async function handle(req: Request): Promise<Response> {
 
   if (action === 'key') return json({ key: keys.pub })
 
+  // Members who did not mute the chat, or whose mute has run out.
+  const awake = () => `muted.eq.false,muted_until.lt."${new Date().toISOString()}"`
+
   if (action === 'send') {
     if (req.headers.get('x-hook') !== row.hook) return json({ error: 'forbidden' }, 403)
     const { data: m } = await db.from('messages').select('id, chat_id, sender_id, kind, body, media_name').eq('id', body.id).single()
@@ -124,7 +127,7 @@ async function handle(req: Request): Promise<Response> {
     const [{ data: chat }, { data: sender }, { data: members }] = await Promise.all([
       db.from('chats').select('is_group, title').eq('id', m.chat_id).single(),
       db.from('profiles').select('name, phone, avatar_url').eq('id', m.sender_id).single(),
-      db.from('chat_members').select('user_id').eq('chat_id', m.chat_id).eq('muted', false).neq('user_id', m.sender_id),
+      db.from('chat_members').select('user_id').eq('chat_id', m.chat_id).or(awake()).neq('user_id', m.sender_id),
     ])
     const ids = (members ?? []).map((x) => x.user_id)
     if (!ids.length) return json({ ok: true, sent: 0 })
@@ -172,7 +175,7 @@ async function handle(req: Request): Promise<Response> {
     const [{ data: chat }, { data: who }, { data: members }] = await Promise.all([
       db.from('chats').select('title').eq('id', g.chat_id).single(),
       db.from('profiles').select('name').eq('id', g.started_by).maybeSingle(),
-      db.from('chat_members').select('user_id').eq('chat_id', g.chat_id).eq('muted', false).neq('user_id', g.started_by),
+      db.from('chat_members').select('user_id').eq('chat_id', g.chat_id).or(awake()).neq('user_id', g.started_by),
     ])
     const ids = (members ?? []).map((x) => x.user_id)
     if (!ids.length) return json({ ok: true, sent: 0 })

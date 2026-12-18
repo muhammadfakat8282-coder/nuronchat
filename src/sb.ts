@@ -158,3 +158,11 @@ export const setBlock = async (id: string, on: boolean) => {
 /** How to show someone without a name yet: +phone or @username. */
 export const handle = (p: { phone?: string | null; username?: string | null }) => (p.username ? '@' + p.username : p.phone ? '+' + p.phone : '')
 export const USERNAME = /^[a-z][a-z0-9_]{3,31}$/
+
+/** Mute a chat for me: `until` a time, `null` = until switched back on, `false` = sound back on. */
+export const setMute = async (chat: string, uid: string, until: Date | null | false) => {
+  const { error } = await sb.from('chat_members')
+    .update({ muted: until !== false, muted_until: until ? until.toISOString() : null })
+    .eq('chat_id', chat).eq('user_id', uid)
+  if (error) throw error
+}

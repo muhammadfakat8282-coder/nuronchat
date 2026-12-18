@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { COUNTRIES, flag, guessCountry, type Country } from '../countries'
-import { fmtSeen, LANGS, setLang, t, useLang } from '../i18n'
+import { fmtDay, fmtSeen, fmtTime, LANGS, setLang, t, useLang } from '../i18n'
 import { disablePush, enablePush, pushState, refreshPush, type PushState } from '../push'
 import { Crop } from './Crop'
 import { getTheme, setTheme } from '../theme'
 import { handle, sb, setBlock, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Profile } from '../sb'
-import { Avatar, Confirm, Header, Icon, toast } from '../ui'
+import { Avatar, Confirm, Header, Icon, MuteSheet, toast } from '../ui'
 import { ProfileForm } from './Auth'
 import { chatName } from './ChatList'
 
@@ -124,6 +124,15 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
   const [adding, setAdding] = useState(false)
   const [ask, setAsk] = useState(false)
   const [muted, setMuted] = useState(chat.muted)
+  const [until, setUntil] = useState<string | null>(null)
+  const [muteAsk, setMuteAsk] = useState(false)
+  useEffect(() => {
+    sb.from('chat_members').select('muted, muted_until').eq('chat_id', chat.id).eq('user_id', me.id).maybeSingle().then(({ data }) => {
+      if (!data) return
+      const on = data.muted && (!data.muted_until || new Date(data.muted_until) > new Date())
+      setMuted(on); setUntil(on ? data.muted_until : null)
+    })
+  }, [chat.id, me.id])
   const [title, setTitle] = useState(chat.title || '')
   const load = () => sb.from('chat_members').select('user_id, role, last_read_at, profiles(*)').eq('chat_id', chat.id)
     .then(({ data }) => data && setMembers(data as unknown as Member[]))
@@ -152,10 +161,6 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
     try { await navigator.clipboard.writeText(link); toast(t('copied')) } catch { /* blocked */ }
   }
 
-  const mute = async () => {
-    setMuted(!muted)
-    await sb.from('chat_members').update({ muted: !muted }).eq('chat_id', chat.id).eq('user_id', me.id)
-  }
   const add = async (p: Found) => {
     const { error } = await sb.rpc('add_members', { c: chat.id, members: [p.id] })
     if (error) return toast(t('error'))
@@ -210,7 +215,13 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
         )}
         <div className="card">
           {!chat.is_group && <button className="item" onClick={onMessage}><Icon n="send" /> {t('message')}</button>}
-          <button className="item" onClick={mute}><Icon n={muted ? 'bell' : 'bellOff'} /> {muted ? t('unmute') : t('mute')}</button>
+          <button className="item" onClick={() => setMuteAsk(true)}>
+            <Icon n={muted ? 'bellOff' : 'bell'} />
+            <span className="mute-t">{t('mute')}<small className="muted">{muted ? (until ? t('mutedUntil', { d: `${fmtDay(new Date(until))} ${fmtTime(new Date(until))}` }) : t('mutedOn')) : ''}</small></span>
+            <span className={`tgl${muted ? ' on' : ''}`} aria-hidden="true" />
+          </button>
+          {muteAsk && <MuteSheet chat={chat.id} uid={me.id} muted={muted} onClose={() => setMuteAsk(false)}
+            onDone={(u) => { setMuted(u !== false); setUntil(u ? u.toISOString() : null) }} />}
         </div>
         {admin && invite !== undefined && (
           <div className="card">

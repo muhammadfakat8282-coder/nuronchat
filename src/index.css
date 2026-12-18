@@ -466,3 +466,8 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .gdot { width: 10px; height: 10px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 4px #16a34a33; animation: gpulse 1.6s infinite }
 @keyframes gpulse { 50% { box-shadow: 0 0 0 7px #16a34a11 } }
 .gjoin { padding: 5px 14px; border-radius: 99px; background: #16a34a; color: #fff; font-weight: 600; font-size: 14px }
+.mutes h3 { margin: 0 0 8px; font-size: 17px }
+.mutes .item { color: var(--ink) }
+.mute-t { flex: 1; display: flex; flex-direction: column }
+.mute-t small { font-size: 13px }
+.rows .chat { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none }

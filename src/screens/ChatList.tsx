@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fmtShort, t, useLang } from '../i18n'
 import { enablePush, pushState } from '../push'
 import { sb, type ChatRow, type Profile } from '../sb'
-import { around, Avatar, Hi, Icon, Ticks } from '../ui'
+import { around, Avatar, Hi, Icon, MuteSheet, Ticks } from '../ui'
 
 type Found = { id: string; chat_id: string; sender_id: string | null; kind: string; body: string; media_name: string | null; created_at: string }
 
@@ -56,6 +56,10 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
   useLang()
   const [q, setQ] = useState('')
   const [menu, setMenu] = useState(false)
+  // Long press (or right click) on a chat: mute or unmute it.
+  const [muteChat, setMuteChat] = useState<ChatRow | null>(null)
+  const press = useRef(0)
+  const held = useRef(false)
   const [ask, setAsk] = useState(() => {
     try { if (localStorage.getItem('nuronchat:pushAsk')) return false } catch { /* storage off */ }
     const s = pushState()
@@ -108,7 +112,11 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
           const mine = c.last_sender === me.id && c.last_kind !== 'system'
           const read = !!c.peer_read_at && c.peer_read_at >= c.last_message_at
           return (
-            <button key={c.id} className={`chat${active === c.id ? ' on' : ''}`} onClick={() => onOpen(c.id)}>
+            <button key={c.id} className={`chat${active === c.id ? ' on' : ''}`}
+              onClick={() => { if (held.current) { held.current = false; return } onOpen(c.id) }}
+              onContextMenu={(e) => { e.preventDefault(); setMuteChat(c) }}
+              onPointerDown={(e) => { if (e.pointerType !== 'mouse') { held.current = false; press.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(12); setMuteChat(c) }, 500) } }}
+              onPointerUp={() => clearTimeout(press.current)} onPointerMove={() => clearTimeout(press.current)} onPointerCancel={() => clearTimeout(press.current)}>
               <Avatar name={chatName(c)} url={c.is_group ? c.avatar_url : c.peer_avatar} id={c.is_group ? c.id : c.peer_id} group={c.is_group} showOnline={!c.is_group} />
               <div className="chat-m">
                 <div className="row between">
@@ -151,6 +159,7 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
         )}
         <button className="fab" onClick={() => setMenu(!menu)} aria-label={t('newChat')} aria-expanded={menu}><Icon n={menu ? 'close' : 'edit'} /></button>
       </div>
+      {muteChat && <MuteSheet chat={muteChat.id} uid={me.id} muted={muteChat.muted} onClose={() => setMuteChat(null)} />}
     </section>
   )
 }

@@ -78,6 +78,9 @@ Tested with 3 headless browsers (all see 3 videos). One-to-one calls treat a gro
 Check-up (session 3): Chat fetches missed messages when the app comes back (visibility/online); retry re-uploads files;
 one caption for several photos; a group call still ringing rings when the app is opened; 0018 = advisor speed fixes
 ((select auth.uid()) in policies, foreign key indexes). The security definer warnings are on purpose (RPCs).
+Mute (0019): chat_members.muted_until (null = always); muted counts while muted and (until null or ahead).
+MuteSheet (ui.tsx): 8 hours / 1 week / always; from a long press (or right click) on a chat in the list, or the chat's
+info page (shows 'Muted until ...'). push function v7 and group-call ringing skip muted members; one-to-one calls still ring.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.

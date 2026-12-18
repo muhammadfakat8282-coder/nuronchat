@@ -287,10 +287,11 @@ const ringIn = async (r: Row) => {
   if (Date.now() - new Date(r.created_at).getTime() > RING_MS) return
   if ((cur && cur.phase !== 'ended') || isInCall()) return
   const [{ data: ch }, { data: p }] = await Promise.all([
-    sb.from('chats').select('title, muted:chat_members!inner(muted)').eq('id', r.chat_id).eq('chat_members.user_id', me.id).single(),
+    sb.from('chats').select('title, muted:chat_members!inner(muted, muted_until)').eq('id', r.chat_id).eq('chat_members.user_id', me.id).single(),
     sb.from('profiles').select('name').eq('id', r.started_by || '').maybeSingle(),
   ])
-  const muted = (ch as { muted?: { muted: boolean }[] } | null)?.muted?.[0]?.muted
+  const mm = (ch as { muted?: { muted: boolean; muted_until: string | null }[] } | null)?.muted?.[0]
+  const muted = mm?.muted && (!mm.muted_until || new Date(mm.muted_until) > new Date())
   if (muted || (cur && cur.phase !== 'ended')) return
   set({ id: r.id, chat: r.chat_id, title: ch?.title || '', video: r.video, phase: 'ringing', muted: false, camOff: false, front: true, peers: {}, from: p?.name || '' })
   ring(true)
