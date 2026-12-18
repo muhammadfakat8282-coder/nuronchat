@@ -40,7 +40,22 @@ export default defineConfig({
         importScripts: ['push-sw.js'],
         navigateFallbackDenylist: [/^\/auth\//],
         runtimeCaching: [
-          { urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/, handler: 'CacheFirst', options: { cacheName: 'fonts', expiration: { maxEntries: 20, maxAgeSeconds: 31536000 } } },
+          // Chat photos, video previews and profile pictures: keep a copy on the device. The signed link's token
+          // changes, so the cache key is the file path alone. Videos are not cached (large, and played in ranges).
+          {
+            urlPattern: ({ url }) => url.pathname.includes('/storage/v1/object/') && /\.(jpe?g|png|webp|gif)$/i.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'media',
+              expiration: { maxEntries: 600, maxAgeSeconds: 60 * 86400, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+              plugins: [{
+                // <img> asks in no-cors mode; ask in cors mode instead so the answer is readable and cacheable.
+                requestWillFetch: async ({ request }) => new Request(request.url, { mode: 'cors', credentials: 'omit' }),
+                cacheKeyWillBeUsed: async ({ request }) => request.url.split('?')[0].replace('/object/sign/', '/object/'),
+              }],
+            },
+          },
         ],
       },
     }),

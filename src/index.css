@@ -179,6 +179,7 @@ h3 { font-size: 14px; color: var(--acc); margin: 22px 4px 8px; font-weight: 600 
 .bub.pic .ticks, .bub.pic .ticks.read { color: inherit }
 .img { display: block; border-radius: calc(var(--r) - 3px); overflow: hidden; background: var(--card) }
 .img img { display: block; max-width: 100%; max-height: 380px; min-width: 120px; object-fit: cover }
+.img video { display: block; width: 260px; max-width: 100%; max-height: 380px; height: auto; min-height: 160px; object-fit: cover; pointer-events: none; background: #000 }
 .img-ph { display: block; width: 240px; max-width: 100%; height: 180px }
 .fileb { display: flex; gap: 10px; align-items: center; color: inherit; text-decoration: none; padding: 4px 0; min-width: 0 }
 .fileb .fi { width: 44px; height: 44px; border-radius: 50%; background: var(--acc); color: var(--acc-ink); display: grid; place-items: center; flex: none }

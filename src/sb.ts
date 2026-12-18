@@ -78,15 +78,38 @@ export const startPresence = (uid: string) => {
 export const useOnline = (id: string | null | undefined) =>
   useSyncExternalStore((f) => (online.subs.add(f), () => online.subs.delete(f)), () => !!id && online.ids.has(id))
 
-// Signed links for chat media, cached for the session.
+// Signed links for chat media. Kept in localStorage for days, so the same link (and the browser's
+// cached copy of the file) is reused after the app is reopened; asked for in batches, not one by one.
+const LIFE = 7 * 86400
+const STORE = 'nuronchat:urls'
+const saved: Record<string, [string, number]> = (() => {
+  try {
+    const all = JSON.parse(localStorage.getItem(STORE) || '{}') as Record<string, [string, number]>
+    const now = Date.now()
+    for (const k in all) if (all[k][1] - now < 86400e3) delete all[k]
+    return all
+  } catch { return {} }
+})()
+let saveT = 0
+const persist = () => { clearTimeout(saveT); saveT = window.setTimeout(() => { try { localStorage.setItem(STORE, JSON.stringify(saved)) } catch { /* full */ } }, 500) }
 const urls = new Map<string, Promise<string>>()
+let queue: { path: string; ok: (u: string) => void; no: (e: unknown) => void }[] = []
+const flush = async () => {
+  const batch = queue; queue = []
+  const { data, error } = await sb.storage.from('media').createSignedUrls(batch.map((b) => b.path), LIFE)
+  const exp = Date.now() + LIFE * 1000
+  batch.forEach((b, i) => {
+    const u = data?.[i]?.signedUrl
+    if (error || !u) { urls.delete(b.path); b.no(error || new Error('sign')); return }
+    saved[b.path] = [u, exp]; b.ok(u)
+  })
+  persist()
+}
 export const mediaUrl = (path: string) => {
   let p = urls.get(path)
   if (!p) {
-    p = sb.storage.from('media').createSignedUrl(path, 3600 * 6).then(({ data, error }) => {
-      if (error) { urls.delete(path); throw error }
-      return data.signedUrl
-    })
+    const s = saved[path]
+    p = s ? Promise.resolve(s[0]) : new Promise<string>((ok, no) => { if (!queue.length) setTimeout(flush, 20); queue.push({ path, ok, no }) })
     urls.set(path, p)
   }
   return p

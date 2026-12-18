@@ -70,35 +70,55 @@ const Voice = ({ m }: { m: Message }) => {
   )
 }
 
-/** A preview picture (a frame near the start, at most 640 px) and the length of a video file. */
+/** A preview picture (a frame near the start, at most 640 px) and the length of a video file.
+ *  iPhone Safari only paints a frame once data has loaded, so wait for loadeddata, then seek. */
 const videoInfo = (f: Blob) => new Promise<{ thumb: Blob | null; dur: number }>((res) => {
   const v = document.createElement('video')
   const url = URL.createObjectURL(f)
   let done = false
   const end = (thumb: Blob | null) => {
     if (done) return
-    done = true; URL.revokeObjectURL(url)
-    res({ thumb, dur: Number.isFinite(v.duration) ? v.duration : 0 })
+    done = true; v.pause(); v.removeAttribute('src'); v.load(); v.remove(); URL.revokeObjectURL(url)
+    res({ thumb, dur: Number.isFinite(dur) ? dur : 0 })
   }
-  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url
-  v.onloadedmetadata = () => { v.currentTime = Math.min(0.5, (v.duration || 1) / 3) }
-  v.onseeked = () => {
+  let dur = 0
+  const grab = () => {
+    if (!v.videoWidth) return
     const k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight, 1))
     const c = document.createElement('canvas')
-    c.width = Math.round(v.videoWidth * k) || 320; c.height = Math.round(v.videoHeight * k) || 180
+    c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k)
     try { c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height); c.toBlob((b) => end(b), 'image/jpeg', 0.8) } catch { end(null) }
   }
+  v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'
+  v.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:-10px;top:0'
+  document.body.append(v)
+  v.onloadedmetadata = () => { dur = v.duration }
+  v.onloadeddata = () => {
+    const at = Math.min(0.5, (v.duration || 1) / 3)
+    if (v.currentTime >= at - 0.05) grab()
+    else { v.onseeked = grab; v.currentTime = at }
+  }
   v.onerror = () => end(null)
-  setTimeout(() => end(null), 8000)
+  setTimeout(() => (v.videoWidth ? grab() : end(null)), 6000)
+  v.src = url
+  v.load()
 })
 
+/** Video bubble. With no saved preview (older iPhone uploads), the video itself shows its first frame. */
 const Video = ({ m, onPlay }: { m: Message; onPlay: (src: string) => void }) => {
   const [poster, setPoster] = useState(m.localThumb || '')
-  useEffect(() => { if (!m.localThumb && m.thumb) mediaUrl(m.thumb).then(setPoster).catch(() => {}) }, [m.thumb, m.localThumb])
+  const [src, setSrc] = useState('')
+  useEffect(() => {
+    if (m.localThumb) return
+    if (m.thumb) mediaUrl(m.thumb).then(setPoster).catch(() => {})
+    else if (m.media_path) mediaUrl(m.media_path).then(setSrc).catch(() => {})
+  }, [m.thumb, m.localThumb, m.media_path])
   const play = async () => { try { onPlay(m.localUrl || (await mediaUrl(m.media_path!))) } catch { toast(t('error')) } }
   return (
     <button className="img vid" onClick={play} aria-label={t('video')}>
-      {poster ? <img src={poster} alt="" loading="lazy" /> : <span className="img-ph" />}
+      {poster ? <img src={poster} alt="" loading="lazy" />
+        : src ? <video src={`${src}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} />
+        : <span className="img-ph" />}
       <span className="vbig"><Icon n="play" size={28} /></span>
       {!!m.duration && <small className="vdur">{fmtDur(m.duration)}</small>}
     </button>
