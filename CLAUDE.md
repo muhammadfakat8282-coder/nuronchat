@@ -81,6 +81,11 @@ one caption for several photos; a group call still ringing rings when the app is
 Mute (0019): chat_members.muted_until (null = always); muted counts while muted and (until null or ahead).
 MuteSheet (ui.tsx): 8 hours / 1 week / always; from a long press (or right click) on a chat in the list, or the chat's
 info page (shows 'Muted until ...'). push function v7 and group-call ringing skip muted members; one-to-one calls still ring.
+Small features (0020): disappearing messages (chats.ttl 1/7/90 days, set_ttl RPC, 'ttl:<s>' system line; trigger sets
+messages.expires_at, nobody can change it; RLS hides expired; pg_cron job 'nuronchat-sweep' every 5 min calls push
+action 'sweep' (v8) which deletes expired rows and their files). Location (kind 'location', body 'lat,lng', OSM tiles,
+tap opens Google Maps; attach menu under the clip button). Voice speed 1x/1.5x/2x (localStorage nuronchat:rate).
+Group 'Message info' (long press on my message) lists who has read it (from last_read_at).
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fmtDay, fmtSeen, fmtTime, t, useLang } from '../i18n'
-import { mediaUrl, sb, setBlock, shrink, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
+import { mediaUrl, sb, setBlock, shrink, sysKey, ttlKey, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
 import { Avatar, fmtSize, Header, Hi, Icon, Ticks, toast } from '../ui'
 import { callText, startCall } from '../call'
 import { chatName } from './ChatList'
@@ -36,10 +36,11 @@ const Media = ({ m, onOpen }: { m: Message; onOpen: (src: string) => void }) => 
 const fmtDur = (sec: number) => { const n = Math.max(0, Math.round(sec)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` }
 
 /** What a message is, in one short line (quotes, reply bar). */
-const snippet = (m: Message) => (m.deleted ? t('deleted') : m.kind === 'image' ? t('photo') : m.kind === 'video' ? `🎬 ${t('video')}` : m.kind === 'voice' ? `🎤 ${t('voice')}` : m.kind === 'call' ? `📞 ${t(m.media_name === 'video' ? 'videoCall' : 'call')}` : m.kind === 'file' ? m.media_name || t('file') : m.body)
+const snippet = (m: Message) => (m.deleted ? t('deleted') : m.kind === 'image' ? t('photo') : m.kind === 'video' ? `🎬 ${t('video')}` : m.kind === 'voice' ? `🎤 ${t('voice')}` : m.kind === 'call' ? `📞 ${t(m.media_name === 'video' ? 'videoCall' : 'call')}` : m.kind === 'location' ? `📍 ${t('location')}` : m.kind === 'file' ? m.media_name || t('file') : m.body)
 
-// Only one voice message plays at a time.
+// Only one voice message plays at a time. Playback speed (1x, 1.5x, 2x) is shared and remembered.
 let playing: HTMLAudioElement | null = null
+let speed = Number(localStorage.getItem('nuronchat:rate')) || 1
 
 const Voice = ({ m }: { m: Message }) => {
   const [src, setSrc] = useState(m.localUrl || '')
@@ -47,11 +48,18 @@ const Voice = ({ m }: { m: Message }) => {
   const a = useRef<HTMLAudioElement>(null)
   const [on, setOn] = useState(false)
   const [pos, setPos] = useState(0)
+  const [rate, setRate] = useState(speed)
   const dur = m.duration || 0
   const toggle = () => {
     const el = a.current
     if (!el) return
-    if (el.paused) { if (playing && playing !== el) playing.pause(); playing = el; el.play().catch(() => {}) } else el.pause()
+    if (el.paused) { if (playing && playing !== el) playing.pause(); playing = el; el.playbackRate = speed; setRate(speed); el.play().catch(() => {}) } else el.pause()
+  }
+  const faster = () => {
+    speed = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1
+    try { localStorage.setItem('nuronchat:rate', String(speed)) } catch { /* storage off */ }
+    setRate(speed)
+    if (a.current) a.current.playbackRate = speed
   }
   const seek = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = a.current
@@ -65,6 +73,7 @@ const Voice = ({ m }: { m: Message }) => {
       <button className="vplay" onClick={toggle} disabled={!src} aria-label={on ? 'pause' : 'play'}><Icon n={on ? 'pause' : 'play'} /></button>
       <div className="vbar" dir="ltr" onPointerDown={seek}><i style={{ width: `${dur ? Math.min(100, (pos / dur) * 100) : 0}%` }} /></div>
       <small>{fmtDur(on || pos ? pos : dur)}</small>
+      {(on || pos > 0) && <button className="vrate" onClick={faster} aria-label="speed">{rate}×</button>}
       {src && <audio ref={a} src={src} preload="metadata" onPlay={() => setOn(true)} onPause={() => setOn(false)}
         onEnded={() => { setOn(false); setPos(0) }} onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)} />}
     </div>
@@ -126,6 +135,28 @@ const Video = ({ m, onPlay }: { m: Message; onPlay: (src: string) => void }) => 
   )
 }
 
+/** A shared location: a small OpenStreetMap picture with a pin; a tap opens it in maps. */
+const Place = ({ body }: { body: string }) => {
+  const [lat, lng] = body.split(',').map(Number)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  const z = 15, n = 2 ** z, W = 260, H = 150
+  const r = (lat * Math.PI) / 180
+  const x = ((lng + 180) / 360) * n, y = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n
+  const tiles: { i: number; j: number }[] = []
+  for (let i = Math.floor(x) - 1; i <= Math.floor(x) + 1; i++) for (let j = Math.floor(y) - 1; j <= Math.floor(y) + 1; j++) tiles.push({ i, j })
+  return (
+    <a className="place" href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`} target="_blank" rel="noopener noreferrer" aria-label={t('openMap')}>
+      <span className="place-map" style={{ width: W, height: H }}>
+        {tiles.map(({ i, j }) => <img key={`${i}-${j}`} alt="" loading="lazy" src={`https://tile.openstreetmap.org/${z}/${((i % n) + n) % n}/${j}.png`}
+          style={{ left: Math.round((i - x) * 256 + W / 2), top: Math.round((j - y) * 256 + H / 2) }} />)}
+        <span className="place-pin"><Icon n="place" size={34} /></span>
+        <small className="place-osm">© OpenStreetMap</small>
+      </span>
+      <span className="place-t"><Icon n="place" size={16} /> {t('location')}</span>
+    </a>
+  )
+}
+
 /** A text message of one to three emoji is shown as a big animated sticker, without a bubble. */
 const STICKER = /^(?:(?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u20E3|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200D\p{Extended_Pictographic})*\s*){1,3}$/u
 const isSticker = (m: Message) => m.kind === 'text' && !m.deleted && !m.fwd && !m.reply_to && STICKER.test(m.body.trim())
@@ -180,6 +211,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const asked = useRef(new Set<string>())
   const [fwdMsg, setFwdMsg] = useState<Message | null>(null)
   const [pinned, setPinned] = useState<string | null>(null)
+  const [ttl, setTtl] = useState<number | null>(null)
   // Search in this chat: matches newest first, `hit` is the one shown.
   const [search, setSearch] = useState<string | null>(null)
   const [hits, setHits] = useState<string[]>([])
@@ -216,7 +248,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     const loadMembers = () => sb.from('chat_members').select('user_id, role, last_read_at, profiles(*)').eq('chat_id', chat.id)
       .then(({ data }) => { if (live && data) setMembers(data as unknown as Member[]) })
     loadMembers()
-    sb.from('chats').select('pinned').eq('id', chat.id).single().then(({ data }) => { if (live) setPinned(data?.pinned ?? null) })
+    sb.from('chats').select('pinned, ttl').eq('id', chat.id).single().then(({ data }) => { if (live) { setPinned(data?.pinned ?? null); setTtl(data?.ttl ?? null) } })
     // Messages from before I deleted the chat stay hidden.
     sb.from('chat_members').select('cleared_at').eq('chat_id', chat.id).eq('user_id', me.id).maybeSingle()
       .then(({ data: mine }) => {
@@ -243,7 +275,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
         const x = r as { message_id: string; user_id: string; emoji: string | null }
         if (x.message_id) setReacts((all) => setReact(all, x.message_id, x.user_id, x.emoji))
       })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chats', filter: `id=eq.${chat.id}` }, ({ new: r }) => setPinned((r as { pinned: string | null }).pinned))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chats', filter: `id=eq.${chat.id}` }, ({ new: r }) => { const x = r as { pinned: string | null; ttl: number | null }; setPinned(x.pinned); setTtl(x.ttl) })
       .on('broadcast', { event: 'typing' }, ({ payload }) => setTypers((ty) => ({ ...ty, [payload.id]: Date.now() })))
       .subscribe()
     chan.current = ch
@@ -409,6 +441,15 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   }
 
   const [tray, setTray] = useState(false)
+  const [att, setAtt] = useState(false)
+  // Location: one reading from the phone's GPS, sent as "lat,lng".
+  const sendLocation = () => {
+    setAtt(false)
+    if (!navigator.geolocation) return toast(t('locDenied'))
+    navigator.geolocation.getCurrentPosition(
+      (p) => { insert({ ...base(), kind: 'location', body: `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}` }); setReply(null) },
+      () => toast(t('locDenied')), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 })
+  }
   const sendSticker = async (e: string) => {
     setTray(false); setReply(null)
     await insert({ ...base(), body: e })
@@ -547,6 +588,11 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   else if (peerOnline) sub = <span className="acc">{t('online')}</span>
   else if (peer) sub = fmtSeen(new Date(peer.profiles.last_seen))
 
+  // Disappearing messages leave the screen when their time is up (the server removes them soon after).
+  const [clock, setClock] = useState(() => Date.now())
+  const expiring = msgs.some((m) => m.expires_at)
+  useEffect(() => { if (!expiring) return; const id = setInterval(() => setClock(Date.now()), 20000); return () => clearInterval(id) }, [expiring])
+  const shown = expiring ? msgs.filter((m) => !m.expires_at || new Date(m.expires_at).getTime() > clock) : msgs
   const othersRead = (at: string) => members.some((m) => m.user_id !== me.id && m.last_read_at >= at)
   const find = (id: string | null) => (id ? msgs.find((x) => x.id === id) || refs.get(id) : undefined)
   // Fetch quoted messages that are older than what is loaded.
@@ -600,12 +646,14 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const actionsFor = (m: Message): Action[] => [
     { icon: 'reply', label: t('reply'), run: () => { setReply(m); setEditing(null); input.current?.focus() } },
     { icon: 'fwd', label: t('forward'), run: () => setFwdMsg(m) },
-    ...(m.body && m.kind !== 'file' && m.kind !== 'call' ? [{ icon: 'copy' as const, label: t('copy'), run: () => copy(m) }] : []),
+    ...(m.body && m.kind !== 'file' && m.kind !== 'call' && m.kind !== 'location' ? [{ icon: 'copy' as const, label: t('copy'), run: () => copy(m) }] : []),
     ...(canPin ? [{ icon: 'pin' as const, label: pinned === m.id ? t('unpin') : t('pin'), run: () => pin(pinned === m.id ? null : m.id) }] : []),
     ...(m.sender_id === me.id && m.kind === 'text' ? [{ icon: 'edit' as const, label: t('edit'), run: () => { setEditing(m); setReply(null); setText(m.body); input.current?.focus() } }] : []),
+    ...(chat.is_group && m.sender_id === me.id ? [{ icon: 'info' as const, label: t('msgInfo'), run: () => setInfoMsg(m) }] : []),
     ...(canDelete(m) ? [{ icon: 'trash' as const, label: t('del'), danger: true, run: () => remove(m) }] : []),
   ]
   const press = useRef(0)
+  const [infoMsg, setInfoMsg] = useState<Message | null>(null)
   // A group call going on in this group: a bar under the header lets people join.
   const [live, setLive] = useState<string | null>(null)
   useEffect(() => {
@@ -635,7 +683,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
       <Header onBack={onBack}>
         <button className="bar-who" onClick={onInfo}>
           <Avatar name={name} url={chat.is_group ? chat.avatar_url : chat.peer_avatar} id={chat.is_group ? chat.id : chat.peer_id} size={40} group={chat.is_group} />
-          <span className="bar-t"><b className="ell">{name}</b><small className="ell">{sub}</small></span>
+          <span className="bar-t"><b className="ell">{ttl && <Icon n="timer" size={15} />}{name}</b><small className="ell">{sub}</small></span>
         </button>
         {(chat.is_group || (!iBlocked && chat.peer_id)) && <>
           <button className="icon" onClick={() => call(true)} aria-label={t('videoCall')}><Icon n="vid" /></button>
@@ -671,13 +719,13 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
 
       <div className="msgs" ref={scroller} onScroll={onScroll}>
         {loading && <div className={`spin${msgs.length ? " top" : ""}`} />}
-        {msgs.map((m, i) => {
-          const prev = msgs[i - 1]
+        {shown.map((m, i) => {
+          const prev = shown[i - 1]
           const d = new Date(m.created_at)
           const newDay = !prev || new Date(prev.created_at).toDateString() !== d.toDateString()
           const day = newDay && <div className="day"><span>{fmtDay(d)}</span></div>
           if (m.kind === 'system') return (
-            <Fragment key={m.id}>{day}<div className="day sys"><span>{t(m.body === 'added' ? 'sysAdded' : m.body === 'joined' ? 'sysJoined' : m.body === 'pinned' ? 'sysPinned' : 'sysCreated', { n: who(m.sender_id) })}</span></div></Fragment>
+            <Fragment key={m.id}>{day}<div className="day sys"><span>{t(sysKey(m.body), { n: who(m.sender_id), d: m.body.startsWith('ttl:') && m.body !== 'ttl:0' ? t(ttlKey(Number(m.body.slice(4)))) : '' })}</span></div></Fragment>
           )
           const mine = m.sender_id === me.id
           const first = newDay || !prev || prev.sender_id !== m.sender_id || prev.kind === 'system'
@@ -690,7 +738,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                 onPointerDown={(e) => { if (e.pointerType !== 'mouse') { const { clientX: x, clientY: y } = e; press.current = window.setTimeout(() => openMenu(m, x, y), 450) } }}
                 onPointerUp={() => clearTimeout(press.current)} onPointerMove={() => clearTimeout(press.current)} onPointerCancel={() => clearTimeout(press.current)}>
                 {chat.is_group && !mine && (first ? <button className="avbtn" onClick={() => showPerson(m.sender_id)} aria-label={who(m.sender_id)}><Avatar name={who(m.sender_id)} url={byId.get(m.sender_id || '')?.avatar_url} id={m.sender_id} size={32} /></button> : <span className="av-sp" />)}
-                <div className={`bub${(m.kind === 'image' || m.kind === 'video') && !m.deleted ? ' pic' : ''}${m.deleted ? ' gone' : ''}${isSticker(m) ? ` sticker n${[...m.body.trim().matchAll(/\p{Extended_Pictographic}/gu)].length}` : ''}`}>
+                <div className={`bub${(m.kind === 'image' || m.kind === 'video' || m.kind === 'location') && !m.deleted ? ' pic' : ''}${m.deleted ? ' gone' : ''}${isSticker(m) ? ` sticker n${[...m.body.trim().matchAll(/\p{Extended_Pictographic}/gu)].length}` : ''}`}>
                   {chat.is_group && !mine && first && <b className="from" onClick={() => showPerson(m.sender_id)}>{who(m.sender_id)}</b>}
                   {m.fwd && !m.deleted && <small className="fwd"><Icon n="fwd" size={14} /> {t('fwdFrom', { n: m.fwd })}</small>}
                   {r && !m.deleted && (
@@ -704,13 +752,14 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                       {(m.kind === 'image' || m.kind === 'file') && <Media m={m} onOpen={setViewer} />}
                       {m.kind === 'voice' && <Voice m={m} />}
                       {m.kind === 'video' && <Video m={m} onPlay={setMovie} />}
+                      {m.kind === 'location' && <Place body={m.body} />}
                       {m.kind === 'call' && (
                         <button className={`callmsg${m.body === 'ended' || m.body === 'group' ? '' : ' bad'}`} onClick={() => call(m.media_name === 'video')}>
                           <span className="ci"><Icon n={m.media_name === 'video' ? 'vid' : 'phone'} size={20} /></span>
                           <span><b>{callText(m.body, mine, m.media_name === 'video')}</b>{!!m.duration && <small>{fmtDur(m.duration)}</small>}</span>
                         </button>
                       )}
-                      {m.kind !== 'file' && m.kind !== 'voice' && m.kind !== 'call' && m.body && <p dir="auto">{search && search.trim().length >= 2 ? <Hi s={m.body} q={search} /> : <Linked s={m.body} />}</p>}
+                      {m.kind !== 'file' && m.kind !== 'voice' && m.kind !== 'call' && m.kind !== 'location' && m.body && <p dir="auto">{search && search.trim().length >= 2 ? <Hi s={m.body} q={search} /> : <Linked s={m.body} />}</p>}
                     </>
                   )}
                   {!m.deleted && reacts[m.id] && <Chips mine={reacts[m.id][me.id]} all={reacts[m.id]} onTap={(e) => react(m, e)} />}
@@ -752,6 +801,14 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           </div>
         ) : (
         <>
+        {att && !editing && (
+          <div className="attach">
+            <label className="item"><Icon n="file" /> {t('photoVideoFile')}
+              <input type="file" multiple hidden onChange={(e) => { setAtt(false); attach(e.target.files); e.target.value = '' }} />
+            </label>
+            <button className="item" onClick={sendLocation}><Icon n="place" /> {t('sendLocation')}</button>
+          </div>
+        )}
         {tray && !editing && (
           <div className="tray" role="listbox" aria-label={t('stickers')}>
             {STICKERS.map((e) => <button key={e} onClick={() => sendSticker(e)} aria-label={e}>{e}</button>)}
@@ -759,13 +816,10 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
         )}
         <div className="row">
           {!editing && (
-            <label className="icon" aria-label={t('file')}>
-              <Icon n="clip" />
-              <input type="file" multiple hidden onChange={(e) => { attach(e.target.files); e.target.value = '' }} />
-            </label>
+            <button className={`icon${att ? ' acc' : ''}`} onClick={() => { setAtt((v) => !v); setTray(false) }} aria-label={t('file')} aria-expanded={att}><Icon n="clip" /></button>
           )}
           {!editing && (
-            <button className={`icon${tray ? ' acc' : ''}`} onClick={() => setTray((v) => !v)} aria-label={t('stickers')} aria-expanded={tray}><Icon n="smile" /></button>
+            <button className={`icon${tray ? ' acc' : ''}`} onClick={() => { setTray((v) => !v); setAtt(false) }} aria-label={t('stickers')} aria-expanded={tray}><Icon n="smile" /></button>
           )}
           <textarea id="composer" ref={input} rows={1} dir="auto" placeholder={t('message')} value={text}
             onChange={(e) => { setText(e.target.value); grow(e.target); typing() }}
@@ -830,6 +884,27 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
         </div>
       )}
 
+      {infoMsg && (() => {
+        const others = members.filter((x) => x.user_id !== me.id)
+        const read = others.filter((x) => x.last_read_at >= infoMsg.created_at)
+        const rest = others.filter((x) => x.last_read_at < infoMsg.created_at)
+        const row = (x: Member) => (
+          <div key={x.user_id} className="person"><Avatar name={x.profiles.name} url={x.profiles.avatar_url} id={x.user_id} size={36} /><b className="ell">{x.profiles.name}</b></div>
+        )
+        return (
+          <div className="scrim" onClick={() => setInfoMsg(null)}>
+            <div className="dlg pick minfo" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+              <h3>{t('msgInfo')}</h3>
+              <p className="ell muted" dir="auto">{snippet(infoMsg)}</p>
+              <h4 className="sec"><Ticks read /> {t('readBy')} ({read.length})</h4>
+              {read.map(row)}
+              {rest.length > 0 && <h4 className="sec">{t('notReadYet')} ({rest.length})</h4>}
+              {rest.map(row)}
+              <div className="row end"><button className="btn ghost" onClick={() => setInfoMsg(null)}>{t('cancel')}</button></div>
+            </div>
+          </div>
+        )
+      })()}
       {person && <ProfileSheet p={person} me={me} onClose={() => setPerson(null)} onOpen={(id) => onOpen(id)} />}
 
       {movie && (

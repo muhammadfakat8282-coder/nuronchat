@@ -6,6 +6,7 @@
 //   POST { action: 'send', id }    (trigger)    notify the other members of the message's chat
 //   POST { action: 'call', id }    (trigger)    ring the person being called
 //   POST { action: 'gcall', id }   (trigger)    ring the other members of a group call
+//   POST { action: 'sweep' }       (pg_cron)    delete expired (disappearing) messages and their files
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -13,13 +14,13 @@ const cors = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 }
 const SUBJECT = 'https://chat.nuronix.tech/'
-const WORDS: Record<string, { photo: string; file: string; voice: string; video: string; call: string; vcall: string; missed: string; gcall: string; gvcall: string }> = {
-  en: { photo: '📷 Photo', file: '📎 File', voice: '🎤 Voice message', video: '🎬 Video', call: '📞 Incoming call', vcall: '🎥 Incoming video call', missed: '📞 Missed call', gcall: '📞 Group call', gvcall: '🎥 Group video call' },
-  ru: { photo: '📷 Фото', file: '📎 Файл', voice: '🎤 Голосовое сообщение', video: '🎬 Видео', call: '📞 Входящий звонок', vcall: '🎥 Входящий видеозвонок', missed: '📞 Пропущенный звонок', gcall: '📞 Групповой звонок', gvcall: '🎥 Групповой видеозвонок' },
-  tg: { photo: '📷 Акс', file: '📎 Файл', voice: '🎤 Паёми овозӣ', video: '🎬 Видео', call: '📞 Занги воридотӣ', vcall: '🎥 Видеозанги воридотӣ', missed: '📞 Занги қабулнашуда', gcall: '📞 Занги гурӯҳӣ', gvcall: '🎥 Видеозанги гурӯҳӣ' },
-  fa: { photo: '📷 عکس', file: '📎 فایل', voice: '🎤 پیام صوتی', video: '🎬 ویدیو', call: '📞 تماس ورودی', vcall: '🎥 تماس تصویری ورودی', missed: '📞 تماس بی‌پاسخ', gcall: '📞 تماس گروهی', gvcall: '🎥 تماس تصویری گروهی' },
-  ar: { photo: '📷 صورة', file: '📎 ملف', voice: '🎤 رسالة صوتية', video: '🎬 فيديو', call: '📞 مكالمة واردة', vcall: '🎥 مكالمة فيديو واردة', missed: '📞 مكالمة فائتة', gcall: '📞 مكالمة جماعية', gvcall: '🎥 مكالمة فيديو جماعية' },
-  tr: { photo: '📷 Fotoğraf', file: '📎 Dosya', voice: '🎤 Sesli mesaj', video: '🎬 Video', call: '📞 Gelen arama', vcall: '🎥 Gelen görüntülü arama', missed: '📞 Cevapsız arama', gcall: '📞 Grup araması', gvcall: '🎥 Görüntülü grup araması' },
+const WORDS: Record<string, { photo: string; file: string; voice: string; video: string; call: string; vcall: string; missed: string; gcall: string; gvcall: string; location: string }> = {
+  en: { photo: '📷 Photo', file: '📎 File', voice: '🎤 Voice message', video: '🎬 Video', call: '📞 Incoming call', vcall: '🎥 Incoming video call', missed: '📞 Missed call', gcall: '📞 Group call', gvcall: '🎥 Group video call', location: '📍 Location' },
+  ru: { photo: '📷 Фото', file: '📎 Файл', voice: '🎤 Голосовое сообщение', video: '🎬 Видео', call: '📞 Входящий звонок', vcall: '🎥 Входящий видеозвонок', missed: '📞 Пропущенный звонок', gcall: '📞 Групповой звонок', gvcall: '🎥 Групповой видеозвонок', location: '📍 Местоположение' },
+  tg: { photo: '📷 Акс', file: '📎 Файл', voice: '🎤 Паёми овозӣ', video: '🎬 Видео', call: '📞 Занги воридотӣ', vcall: '🎥 Видеозанги воридотӣ', missed: '📞 Занги қабулнашуда', gcall: '📞 Занги гурӯҳӣ', gvcall: '🎥 Видеозанги гурӯҳӣ', location: '📍 Ҷойгиршавӣ' },
+  fa: { photo: '📷 عکس', file: '📎 فایل', voice: '🎤 پیام صوتی', video: '🎬 ویدیو', call: '📞 تماس ورودی', vcall: '🎥 تماس تصویری ورودی', missed: '📞 تماس بی‌پاسخ', gcall: '📞 تماس گروهی', gvcall: '🎥 تماس تصویری گروهی', location: '📍 موقعیت مکانی' },
+  ar: { photo: '📷 صورة', file: '📎 ملف', voice: '🎤 رسالة صوتية', video: '🎬 فيديو', call: '📞 مكالمة واردة', vcall: '🎥 مكالمة فيديو واردة', missed: '📞 مكالمة فائتة', gcall: '📞 مكالمة جماعية', gvcall: '🎥 مكالمة فيديو جماعية', location: '📍 الموقع' },
+  tr: { photo: '📷 Fotoğraf', file: '📎 Dosya', voice: '🎤 Sesli mesaj', video: '🎬 Video', call: '📞 Gelen arama', vcall: '🎥 Gelen görüntülü arama', missed: '📞 Cevapsız arama', gcall: '📞 Grup araması', gvcall: '🎥 Görüntülü grup araması', location: '📍 Konum' },
 }
 
 // ---------- Web Push (RFC 8291 aes128gcm + RFC 8292 VAPID), WebCrypto only ----------
@@ -136,7 +137,7 @@ async function handle(req: Request): Promise<Response> {
     let sent = 0
     for (const s of subs ?? []) {
       const w = WORDS[s.lang as string] ?? WORDS.en
-      let text = m.kind === 'call' ? w.missed : m.kind === 'voice' ? w.voice : m.kind === 'video' ? (m.body ? `${w.video}: ${m.body}` : w.video) : m.kind === 'image' ? (m.body ? `${w.photo}: ${m.body}` : w.photo) : m.kind === 'file' ? `${w.file}: ${m.media_name || m.body}` : m.body
+      let text = m.kind === 'call' ? w.missed : m.kind === 'location' ? w.location : m.kind === 'voice' ? w.voice : m.kind === 'video' ? (m.body ? `${w.video}: ${m.body}` : w.video) : m.kind === 'image' ? (m.body ? `${w.photo}: ${m.body}` : w.photo) : m.kind === 'file' ? `${w.file}: ${m.media_name || m.body}` : m.body
       if (text.length > 180) text = text.slice(0, 177) + '…'
       const data = chat?.is_group
         ? { title: chat.title || 'Nuronchat', body: `${who}: ${text}`, chat: m.chat_id, icon: null }
@@ -189,6 +190,17 @@ async function handle(req: Request): Promise<Response> {
       else if (res?.ok) sent++
     }
     return json({ ok: true, sent })
+  }
+
+  if (action === 'sweep') {
+    if (req.headers.get('x-hook') !== row.hook) return json({ error: 'forbidden' }, 403)
+    const { data: old } = await db.from('messages').select('id, media_path, thumb').lt('expires_at', new Date().toISOString()).limit(500)
+    if (!old?.length) return json({ ok: true, removed: 0 })
+    const files = old.flatMap((m) => [m.media_path, m.thumb]).filter((x): x is string => !!x)
+    if (files.length) await db.storage.from('media').remove(files)
+    const { error: de } = await db.from('messages').delete().in('id', old.map((m) => m.id))
+    if (de) throw new Error(`sweep: ${de.message}`)
+    return json({ ok: true, removed: old.length, files: files.length })
   }
 
   return json({ error: 'unknown action' }, 400)

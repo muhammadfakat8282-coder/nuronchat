@@ -471,3 +471,20 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .mute-t { flex: 1; display: flex; flex-direction: column }
 .mute-t small { font-size: 13px }
 .rows .chat { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none }
+/* Voice speed */
+.vrate { flex: none; min-width: 38px; height: 26px; border-radius: 13px; background: color-mix(in srgb, var(--ink) 12%, transparent); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums }
+/* Location */
+.place { display: block; color: inherit; text-decoration: none }
+.place-map { position: relative; display: block; overflow: hidden; border-radius: 14px; max-width: 100%; background: #e5e3df }
+.place-map img { position: absolute; width: 256px; height: 256px; max-width: none }
+.place-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -92%); color: #e53935; filter: drop-shadow(0 2px 2px #0006) }
+.place-pin .ic { fill: currentColor; stroke: #fff }
+.place-osm { position: absolute; inset-inline-end: 4px; bottom: 2px; font-size: 9.5px; color: #333; background: #fffc; padding: 0 4px; border-radius: 4px }
+.place-t { display: flex; align-items: center; gap: 6px; padding: 6px 8px 22px; font-weight: 600; font-size: 14.5px }
+/* Attach menu */
+.attach { display: flex; flex-direction: column; padding: 4px 6px; border-bottom: 1px solid var(--line) }
+.attach .item { cursor: pointer; color: var(--ink) }
+/* Message info */
+.minfo .sec { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px }
+.minfo .person { min-height: 44px }
+.bar-t b .ic { margin-inline-end: 4px; vertical-align: -2px; color: var(--mut) }

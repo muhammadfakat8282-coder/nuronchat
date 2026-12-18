@@ -18,9 +18,9 @@ export type ChatRow = {
   unread: number; muted: boolean
 }
 export type Message = {
-  id: string; chat_id: string; sender_id: string | null; kind: 'text' | 'image' | 'file' | 'voice' | 'video' | 'call' | 'system'
+  id: string; chat_id: string; sender_id: string | null; kind: 'text' | 'image' | 'file' | 'voice' | 'video' | 'call' | 'system' | 'location'
   body: string; media_path: string | null; media_name: string | null; media_size: number | null; duration?: number | null; fwd?: string | null; thumb?: string | null
-  reply_to: string | null; edited_at: string | null; deleted: boolean; created_at: string
+  reply_to: string | null; edited_at: string | null; deleted: boolean; created_at: string; expires_at?: string | null
   pending?: boolean; failed?: boolean; localUrl?: string; localThumb?: string
 }
 export type Member = { user_id: string; role: string; last_read_at: string; profiles: Profile }
@@ -166,3 +166,10 @@ export const setMute = async (chat: string, uid: string, until: Date | null | fa
     .eq('chat_id', chat).eq('user_id', uid)
   if (error) throw error
 }
+
+/** Disappearing messages: the allowed times, in seconds, and how to say them. */
+export const TTLS = [86400, 604800, 7776000] as const
+export const ttlKey = (s: number) => (s === 86400 ? 'ttl1d' : s === 604800 ? 'ttl7d' : 'ttl90d') as 'ttl1d' | 'ttl7d' | 'ttl90d'
+/** A system line: what it says, for the chat and the chat list. */
+export const sysKey = (body: string) => (body === 'added' ? 'sysAdded' : body === 'joined' ? 'sysJoined' : body === 'pinned' ? 'sysPinned'
+  : body.startsWith('ttl:') ? (body === 'ttl:0' ? 'sysTtlOff' : 'sysTtlOn') : 'sysCreated') as 'sysAdded' | 'sysJoined' | 'sysPinned' | 'sysTtlOff' | 'sysTtlOn' | 'sysCreated'

@@ -4,7 +4,7 @@ import { fmtDay, fmtSeen, fmtTime, LANGS, setLang, t, useLang } from '../i18n'
 import { disablePush, enablePush, pushState, refreshPush, type PushState } from '../push'
 import { Crop } from './Crop'
 import { getTheme, setTheme } from '../theme'
-import { handle, sb, setBlock, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Profile } from '../sb'
+import { handle, sb, setBlock, TTLS, ttlKey, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Profile } from '../sb'
 import { Avatar, Confirm, Header, Icon, MuteSheet, toast } from '../ui'
 import { ProfileForm } from './Auth'
 import { chatName } from './ChatList'
@@ -126,6 +126,17 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
   const [muted, setMuted] = useState(chat.muted)
   const [until, setUntil] = useState<string | null>(null)
   const [muteAsk, setMuteAsk] = useState(false)
+  // Disappearing messages: both people in a direct chat, admins in a group.
+  const [ttl, setTtl] = useState<number | null>(null)
+  const [ttlAsk, setTtlAsk] = useState(false)
+  useEffect(() => { sb.from('chats').select('ttl').eq('id', chat.id).single().then(({ data }) => setTtl(data?.ttl ?? null)) }, [chat.id])
+  const pickTtl = async (s: number | null) => {
+    setTtlAsk(false)
+    if (s === ttl) return
+    const { error } = await sb.rpc('set_ttl', { c: chat.id, s })
+    if (error) return toast(t('error'))
+    setTtl(s)
+  }
   useEffect(() => {
     sb.from('chat_members').select('muted, muted_until').eq('chat_id', chat.id).eq('user_id', me.id).maybeSingle().then(({ data }) => {
       if (!data) return
@@ -220,6 +231,27 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
             <span className="mute-t">{t('mute')}<small className="muted">{muted ? (until ? t('mutedUntil', { d: `${fmtDay(new Date(until))} ${fmtTime(new Date(until))}` }) : t('mutedOn')) : ''}</small></span>
             <span className={`tgl${muted ? ' on' : ''}`} aria-hidden="true" />
           </button>
+          {(!chat.is_group || admin) && (
+            <button className="item" onClick={() => setTtlAsk(true)}>
+              <Icon n="timer" />
+              <span className="mute-t">{t('ttl')}<small className="muted">{ttl ? t(ttlKey(ttl)) : t('ttlOff')}</small></span>
+            </button>
+          )}
+          {ttlAsk && (
+            <div className="scrim" onClick={() => setTtlAsk(false)}>
+              <div className="dlg mutes" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+                <h3>{t('ttl')}</h3>
+                <p className="muted small">{t('ttlHint', { d: t(ttlKey(ttl || 86400)) })}</p>
+                {[null, ...TTLS].map((s) => (
+                  <button key={s ?? 0} className="item" role="radio" aria-checked={ttl === s} onClick={() => pickTtl(s)}>
+                    <span className="mute-t">{s ? t(ttlKey(s)) : t('ttlOff')}</span>
+                    {ttl === s && <Icon n="check" />}
+                  </button>
+                ))}
+                <div className="row end"><button className="btn ghost" onClick={() => setTtlAsk(false)}>{t('cancel')}</button></div>
+              </div>
+            </div>
+          )}
           {muteAsk && <MuteSheet chat={chat.id} uid={me.id} muted={muted} onClose={() => setMuteAsk(false)}
             onDone={(u) => { setMuted(u !== false); setUntil(u ? u.toISOString() : null) }} />}
         </div>
