@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { COUNTRIES, flag, guessCountry, type Country } from '../countries'
 import { LANGS, setLang, t, useLang } from '../i18n'
-import { configured, loadMe, sb, shrink, uploadAvatar, USERNAME, type Profile } from '../sb'
+import { Crop } from './Crop'
+import { configured, loadMe, sb, uploadAvatar, USERNAME, type Profile } from '../sb'
 import { Avatar, Icon, Logo } from '../ui'
 
 const Langs = () => {
@@ -150,10 +151,10 @@ export const ProfileForm = ({ me, onDone, first }: { me: Profile; onDone?: () =>
   const [busy, setBusy] = useState(false)
   const uname = user.trim().replace(/^@/, '').toLowerCase()
   const uOk = USERNAME.test(uname)
-  const pick = async (f?: File) => {
-    if (!f) return
-    setBusy(true)
-    try { setUrl(await uploadAvatar(me.id, await shrink(f, 512))) } catch { /* keep old */ }
+  const [raw, setRaw] = useState<File | null>(null)
+  const pick = async (b: Blob) => {
+    setRaw(null); setBusy(true)
+    try { setUrl(await uploadAvatar(me.id, b)) } catch { /* keep old */ }
     setBusy(false)
   }
   const save = async () => {
@@ -170,9 +171,10 @@ export const ProfileForm = ({ me, onDone, first }: { me: Profile; onDone?: () =>
       {first && <><h2>{t('nameTitle')}</h2><p className="muted">{t('nameHint')}</p></>}
       <label className="pic">
         <Avatar name={name} url={url} id={me.id} size={104} />
-        <span><Icon n="camera" size={18} /> {t('addPhoto')}</span>
-        <input type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} />
+        <span><Icon n="camera" size={18} /> {t(url ? 'changePhoto' : 'addPhoto')}</span>
+        <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setRaw(f) }} />
       </label>
+      {raw && <Crop file={raw} onDone={pick} onCancel={() => setRaw(null)} />}
       <label className="field">
         <span>{t('yourName')}</span>
         <input id="pname" value={name} maxLength={64} autoFocus={first} onChange={(e) => setName(e.target.value)} />

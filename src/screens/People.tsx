@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { COUNTRIES, flag, guessCountry, type Country } from '../countries'
 import { fmtSeen, LANGS, setLang, t, useLang } from '../i18n'
 import { disablePush, enablePush, pushState, refreshPush, type PushState } from '../push'
-import { handle, sb, setBlock, shrink, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Profile } from '../sb'
+import { Crop } from './Crop'
+import { handle, sb, setBlock, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Profile } from '../sb'
 import { Avatar, Confirm, Header, Icon, toast } from '../ui'
 import { ProfileForm } from './Auth'
 import { chatName } from './ChatList'
@@ -168,10 +169,11 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
   }
   const leave = async () => { await sb.from('chat_members').delete().eq('chat_id', chat.id).eq('user_id', me.id); onLeft() }
   const saveTitle = async () => { if (title.trim() && title !== chat.title) await sb.from('chats').update({ title: title.trim() }).eq('id', chat.id) }
-  const photo = async (f?: File) => {
-    if (!f) return
+  const [raw, setRaw] = useState<File | null>(null)
+  const photo = async (b: Blob) => {
+    setRaw(null)
     try {
-      const url = await uploadAvatar(me.id, await shrink(f, 512))
+      const url = await uploadAvatar(me.id, b)
       await sb.from('chats').update({ avatar_url: url }).eq('id', chat.id)
     } catch { toast(t('error')) }
   }
@@ -182,12 +184,13 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
       <Header title={chat.is_group ? t('people') : t('profile')} onBack={onBack} />
       <div className="pad">
         <div className="who">
-          {admin ? (
+          {admin ? (<>
             <label className="pic">
               <Avatar name={name} url={chat.avatar_url} id={chat.id} size={104} group />
-              <input type="file" accept="image/*" hidden onChange={(e) => photo(e.target.files?.[0])} />
+              <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setRaw(f) }} />
             </label>
-          ) : (
+            {raw && <Crop file={raw} onDone={photo} onCancel={() => setRaw(null)} />}
+          </>) : (
             <button className="avbtn" onClick={() => { const u = chat.is_group ? chat.avatar_url : peer?.avatar_url; if (u) setBig(u) }} aria-label={t('photo')}>
               <Avatar name={name} url={chat.is_group ? chat.avatar_url : peer?.avatar_url} id={chat.is_group ? chat.id : peer?.id} size={104} group={chat.is_group} />
             </button>

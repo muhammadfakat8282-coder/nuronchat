@@ -87,7 +87,7 @@ h3 { font-size: 14px; color: var(--acc); margin: 22px 4px 8px; font-weight: 600 
 
 /* Avatars */
 .av { position: relative; flex: none; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font-weight: 600; background: hsl(var(--h, 199) 62% 48%) }
-.av img { width: 100%; height: 100%; object-fit: cover; border-radius: 50% }
+.av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50% }
 .av .dot { position: absolute; inset-inline-end: 0; bottom: 0; width: 28%; height: 28%; min-width: 10px; min-height: 10px; background: #22c55e; border: 2.5px solid var(--side); border-radius: 50% }
 .av-sp { width: 32px; flex: none }
 
@@ -406,3 +406,14 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .newgroup { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 12px; margin: 6px 0 }
 .newgroup .ng-i { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 15%, transparent); color: var(--acc) }
 .newgroup b { color: var(--acc) }
+
+/* Photo crop */
+.crop { position: fixed; inset: 0; z-index: 80; background: #000; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)) }
+.crop-t { margin: 0; font-weight: 600; font-size: 17px; opacity: .9 }
+.crop-box { position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none }
+.crop-box img { position: absolute; left: 0; top: 0; max-width: none; pointer-events: none }
+.crop-ring { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px #000a; outline: 2px solid #fff8; outline-offset: -2px; pointer-events: none }
+.crop-z { width: min(320px, 80vw); accent-color: var(--acc) }
+.crop-b { display: flex; gap: 12px; width: min(420px, 100%) }
+.crop-b .btn { flex: 1 }
+.crop-b .btn.ghost { color: #fff; background: #ffffff1f }
