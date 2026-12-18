@@ -11,7 +11,7 @@ const cors = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 }
-const SUBJECT = 'https://muhammadfakat8282-coder.github.io/nuronchat/'
+const SUBJECT = 'https://chat.nuronix.tech/'
 const WORDS: Record<string, { photo: string; file: string; voice: string; video: string; call: string; vcall: string; missed: string }> = {
   en: { photo: '📷 Photo', file: '📎 File', voice: '🎤 Voice message', video: '🎬 Video', call: '📞 Incoming call', vcall: '🎥 Incoming video call', missed: '📞 Missed call' },
   ru: { photo: '📷 Фото', file: '📎 Файл', voice: '🎤 Голосовое сообщение', video: '🎬 Видео', call: '📞 Входящий звонок', vcall: '🎥 Входящий видеозвонок', missed: '📞 Пропущенный звонок' },

@@ -62,6 +62,7 @@ owner sets SMTP + email templates (supabase/templates/code.html, needs {{ .Token
 Test users now have usernames ali_test / reza_test.
 Bottom tab bar (App.tsx): Chats / Calls (screens/Calls.tsx, call history from table calls) / Contacts (NewChat) /
 Settings; hidden on phones while a chat is open. Empty pane on wide screens shows the floating logo on a dotted wall.
+Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
 
