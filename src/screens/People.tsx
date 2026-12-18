@@ -3,6 +3,7 @@ import { COUNTRIES, flag, guessCountry, type Country } from '../countries'
 import { fmtSeen, LANGS, setLang, t, useLang } from '../i18n'
 import { disablePush, enablePush, pushState, refreshPush, type PushState } from '../push'
 import { Crop } from './Crop'
+import { getTheme, setTheme } from '../theme'
 import { handle, sb, setBlock, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Profile } from '../sb'
 import { Avatar, Confirm, Header, Icon, toast } from '../ui'
 import { ProfileForm } from './Auth'
@@ -300,6 +301,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
   const [ask, setAsk] = useState(false)
   const [push, setPush] = useState<PushState>(pushState)
   const [pBusy, setPBusy] = useState(false)
+  const [theme, setTh] = useState(getTheme)
   const flip = async () => {
     setPBusy(true)
     try { setPush(push === 'on' ? await disablePush() : await enablePush()) } catch { toast(t('error')) }
@@ -317,6 +319,16 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
           <div className="item"><Icon n="globe" /> {t('language')}</div>
           <div className="langs">
             {LANGS.map((l) => <button key={l.id} className={lang === l.id ? 'on' : ''} onClick={() => setLang(l.id)}>{l.name}</button>)}
+          </div>
+        </div>
+        <div className="card">
+          <div className="item"><Icon n="moon" /> {t('theme')}</div>
+          <div className="langs">
+            {(['auto', 'light', 'dark'] as const).map((x) => (
+              <button key={x} className={theme === x ? 'on' : ''} onClick={() => { setTheme(x); setTh(x) }}>
+                {t(x === 'auto' ? 'themeAuto' : x === 'light' ? 'themeLight' : 'themeDark')}
+              </button>
+            ))}
           </div>
         </div>
         <div className="card">
