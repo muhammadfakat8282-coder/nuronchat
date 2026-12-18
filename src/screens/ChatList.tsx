@@ -7,7 +7,7 @@ import { around, Avatar, Hi, Icon, Ticks } from '../ui'
 
 type Found = { id: string; chat_id: string; sender_id: string | null; kind: string; body: string; media_name: string | null; created_at: string }
 
-export const chatName = (c: ChatRow) => (c.is_group ? c.title || '' : c.peer_name || (c.peer_phone ? `+${c.peer_phone}` : '…'))
+export const chatName = (c: ChatRow) => (c.is_group ? c.title || '' : !c.peer_id ? t('deletedAccount') : c.peer_name || (c.peer_phone ? `+${c.peer_phone}` : '…'))
 
 /** All my chats, kept fresh by realtime events. */
 export const useChats = (uid: string) => {

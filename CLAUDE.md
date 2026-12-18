@@ -66,6 +66,9 @@ Speed: media signed links are 7-day, batched (createSignedUrls) and kept in loca
 browser reuses cached files; the service worker caches photos/thumbs/avatars (cache 'media', key = path without token).
 Photo send preview (Chat.tsx pend): HD switch, remembered in localStorage nuronchat:hd; standard = 1600 px q.85, HD = 4096 px q.92.
 Video thumbs: videoInfo waits for loadeddata (iPhone); a video without thumb shows its own first frame (#t=0.1).
+Theme switch (src/theme.ts, localStorage nuronchat:theme, data-theme on <html>). Delete account (0016):
+delete_my_account() RPC; messages stay with sender null ("Deleted account"), owned groups pass to an admin/oldest member;
+guard_message_update allows sender -> null only when the profile is gone. Client removes avatars first.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.

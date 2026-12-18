@@ -302,6 +302,20 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
   const [push, setPush] = useState<PushState>(pushState)
   const [pBusy, setPBusy] = useState(false)
   const [theme, setTh] = useState(getTheme)
+  const [del, setDel] = useState(false)
+  // Photos first (only the owner may remove them), then the account itself; the session ends with it.
+  const removeAccount = async () => {
+    setDel(false)
+    try {
+      const { data: files } = await sb.storage.from('avatars').list(me.id, { limit: 1000 })
+      if (files?.length) await sb.storage.from('avatars').remove(files.map((f) => `${me.id}/${f.name}`))
+      await disablePush(true)
+      const { error } = await sb.rpc('delete_my_account')
+      if (error) throw error
+      localStorage.removeItem('nuronchat:urls')
+      await sb.auth.signOut({ scope: 'local' })
+    } catch { toast(t('error')) }
+  }
   const flip = async () => {
     setPBusy(true)
     try { setPush(push === 'on' ? await disablePush() : await enablePush()) } catch { toast(t('error')) }
@@ -339,9 +353,13 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
           {push === 'denied' && <p className="muted small pad-x">{t('notifBlocked')}</p>}
           {push === 'ios' && <p className="muted small pad-x">{t('notifIos')}</p>}
         </div>
-        <div className="card"><button className="item danger" onClick={() => setAsk(true)}><Icon n="logout" /> {t('logout')}</button></div>
+        <div className="card">
+          <button className="item danger" onClick={() => setAsk(true)}><Icon n="logout" /> {t('logout')}</button>
+          <button className="item danger" onClick={() => setDel(true)}><Icon n="trash" /> {t('deleteAccount')}</button>
+        </div>
         <p className="muted center small">Nuronchat · Nuronix</p>
       </div>
+      {del && <Confirm text={t('deleteAccountConfirm')} ok={t('deleteForGood')} onOk={removeAccount} onClose={() => setDel(false)} />}
       {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); await sb.auth.signOut() }} onClose={() => setAsk(false)} />}
     </section>
   )

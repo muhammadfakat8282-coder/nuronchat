@@ -513,7 +513,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     })
     return () => { live = false }
   }, [msgs, refs, pinned])
-  const who = (id: string | null) => (id === me.id ? t('you') : byId.get(id || '')?.name || '…')
+  const who = (id: string | null) => (id === null ? t('deletedAccount') : id === me.id ? t('you') : byId.get(id)?.name || '…')
   const jump = (id: string) => {
     const el = document.getElementById(`m-${id}`)
     if (!el) { if (more) { setWant(id); older() } return }
