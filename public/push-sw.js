@@ -13,6 +13,8 @@ self.addEventListener('push', (e) => {
     // The app is open in front: it shows the message (or rings) itself. (Safari needs every push shown, so not there.)
     if (focused && !apple) return
     const base = self.registration.scope
+    // One-to-one (d.call) and group calls (d.gcall) ring the same way.
+    d.call = d.call || d.gcall
     await self.registration.showNotification(d.title || 'Nuronchat', {
       body: d.body || '',
       icon: d.icon || base + 'icons/icon-192.png',

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { watchCalls } from './call'
+import { setGroupCallMe, watchGroupCalls } from './gcall'
 import { t, useLang } from './i18n'
 import { onPushOpen, refreshPush } from './push'
 import { loadBlocks, sb, startPresence, useAuth, type Profile } from './sb'
 import { Login, Setup } from './screens/Auth'
 import { CallScreen } from './screens/Call'
+import { GroupCallScreen } from './screens/GroupCall'
 import { Calls } from './screens/Calls'
 import { Chat } from './screens/Chat'
 import { ChatList, useChats } from './screens/ChatList'
@@ -39,6 +41,8 @@ const Main = ({ me }: { me: Profile }) => {
   useEffect(() => startPresence(me.id), [me.id])
   useEffect(() => { loadBlocks() }, [me.id])
   useEffect(() => watchCalls(me.id), [me.id])
+  useEffect(() => watchGroupCalls({ id: me.id, name: me.name, avatar: me.avatar_url }), [me.id])
+  useEffect(() => { setGroupCallMe({ id: me.id, name: me.name, avatar: me.avatar_url }) }, [me.id, me.name, me.avatar_url])
   useEffect(() => {
     const on = () => setNet(true), off = () => setNet(false)
     addEventListener('online', on); addEventListener('offline', off)
@@ -151,6 +155,7 @@ const Main = ({ me }: { me: Profile }) => {
       </div>
       <div className="pane">{pane}</div>
       <CallScreen />
+      <GroupCallScreen me={me} />
       {inv && (
         <div className="scrim" onClick={() => setInv(null)}>
           <div className="dlg join" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>

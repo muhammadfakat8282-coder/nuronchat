@@ -5,6 +5,7 @@ import { Avatar, fmtSize, Header, Hi, Icon, Ticks, toast } from '../ui'
 import { callText, startCall } from '../call'
 import { chatName } from './ChatList'
 import { MsgMenu, type Action } from './MsgMenu'
+import { openCall, startGroupCall, useGCall } from '../gcall'
 import { ProfileSheet } from './People'
 
 const PAGE = 50
@@ -570,7 +571,25 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     ...(canDelete(m) ? [{ icon: 'trash' as const, label: t('del'), danger: true, run: () => remove(m) }] : []),
   ]
   const press = useRef(0)
+  // A group call going on in this group: a bar under the header lets people join.
+  const [live, setLive] = useState<string | null>(null)
+  useEffect(() => {
+    if (!chat.is_group) return
+    let on = true
+    const look = () => openCall(chat.id).then((r) => { if (on) setLive(r?.id ?? null) })
+    look()
+    const ch = sb.channel(`gcalls-chat:${chat.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gcalls', filter: `chat_id=eq.${chat.id}` }, look)
+      .subscribe()
+    return () => { on = false; sb.removeChannel(ch) }
+  }, [chat.id, chat.is_group])
+  const gcall = useGCall()
+  const groupCall = async (video: boolean) => {
+    const err = await startGroupCall(chat.id, name, video)
+    if (err) toast(t(err === 'denied' ? 'camDenied' : err === 'busy' ? 'inCall' : err === 'full' ? 'gcallFull' : 'callFailed'))
+  }
   const call = async (video: boolean) => {
+    if (chat.is_group) return groupCall(video)
     if (!chat.peer_id) return
     const err = await startCall(chat.id, { id: chat.peer_id, name, avatar: chat.peer_avatar }, video)
     if (err) toast(t(err === 'denied' ? 'camDenied' : err === 'busy' ? 'inCall' : 'callFailed'))
@@ -583,12 +602,17 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           <Avatar name={name} url={chat.is_group ? chat.avatar_url : chat.peer_avatar} id={chat.is_group ? chat.id : chat.peer_id} size={40} group={chat.is_group} />
           <span className="bar-t"><b className="ell">{name}</b><small className="ell">{sub}</small></span>
         </button>
-        {!chat.is_group && !iBlocked && <>
+        {(chat.is_group || (!iBlocked && chat.peer_id)) && <>
           <button className="icon" onClick={() => call(true)} aria-label={t('videoCall')}><Icon n="vid" /></button>
           <button className="icon" onClick={() => call(false)} aria-label={t('call')}><Icon n="phone" /></button>
         </>}
         <button className="icon" onClick={() => setSearch(search === null ? '' : null)} aria-label={t('searchChat')}><Icon n="search" /></button>
       </Header>
+      {live && gcall?.id !== live && (
+        <button className="gbar" onClick={() => groupCall(false)}>
+          <span className="gdot" /><b>{t('gcallOngoing')}</b><span className="gjoin">{t('join')}</span>
+        </button>
+      )}
       {pinned && find(pinned) && !find(pinned)!.deleted && (
         <div className="pinbar">
           <button className="pin-t" onClick={() => jump(pinned)}>
@@ -646,7 +670,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                       {m.kind === 'voice' && <Voice m={m} />}
                       {m.kind === 'video' && <Video m={m} onPlay={setMovie} />}
                       {m.kind === 'call' && (
-                        <button className={`callmsg${m.body === 'ended' ? '' : ' bad'}`} onClick={() => call(m.media_name === 'video')}>
+                        <button className={`callmsg${m.body === 'ended' || m.body === 'group' ? '' : ' bad'}`} onClick={() => call(m.media_name === 'video')}>
                           <span className="ci"><Icon n={m.media_name === 'video' ? 'vid' : 'phone'} size={20} /></span>
                           <span><b>{callText(m.body, mine, m.media_name === 'video')}</b>{!!m.duration && <small>{fmtDur(m.duration)}</small>}</span>
                         </button>

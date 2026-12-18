@@ -447,3 +447,22 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .tray button { font-size: 34px; line-height: 1; height: 54px; border-radius: 14px; transition: transform .12s }
 .tray button:hover { background: var(--card) }
 .tray button:active { transform: scale(1.25) }
+
+/* Group calls: a grid of people, then the buttons */
+.ggrid { flex: 1; min-height: 0; display: grid; gap: 6px; padding: 0 8px 150px; grid-template-columns: 1fr; grid-auto-rows: 1fr }
+.ggrid.n2 { grid-template-rows: 1fr 1fr }
+.ggrid.n3, .ggrid.n4 { grid-template-columns: 1fr 1fr }
+.ggrid.n3 .gt:first-child { grid-column: span 2 }
+.ggrid.n5, .ggrid.n6 { grid-template-columns: 1fr 1fr }
+.ggrid.n5 .gt:first-child { grid-column: span 2 }
+@media (min-width: 760px) { .ggrid.n2 { grid-template-rows: none; grid-template-columns: 1fr 1fr } .ggrid.n5, .ggrid.n6 { grid-template-columns: repeat(3, 1fr) } .ggrid.n5 .gt:first-child { grid-column: auto } }
+.gt { position: relative; min-height: 0; border-radius: 18px; overflow: hidden; background: #ffffff12; display: grid; place-items: center }
+.gt video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+.gt video.mirror { transform: scaleX(-1) }
+.gt.wait { opacity: .55 }
+.gt-n { position: absolute; inset-inline-start: 8px; bottom: 8px; max-width: calc(100% - 16px); display: inline-flex; gap: 5px; align-items: center; padding: 3px 10px; border-radius: 99px; background: #0008; font-size: 13px }
+.gbar { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 16px; background: color-mix(in srgb, #16a34a 14%, var(--side)); border-bottom: 1px solid var(--line); color: var(--ink); text-align: start }
+.gbar b { flex: 1; font-weight: 600; font-size: 14.5px }
+.gdot { width: 10px; height: 10px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 4px #16a34a33; animation: gpulse 1.6s infinite }
+@keyframes gpulse { 50% { box-shadow: 0 0 0 7px #16a34a11 } }
+.gjoin { padding: 5px 14px; border-radius: 99px; background: #16a34a; color: #fff; font-weight: 600; font-size: 14px }

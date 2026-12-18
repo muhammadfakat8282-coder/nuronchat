@@ -4,6 +4,7 @@
 //   callee accepts -> 'ready' -> caller sends the offer -> callee answers; 'ice' both ways; 'bye' hangs up.
 // The caller leaves a line in the chat when the call ends (kind 'call', body = outcome, duration = seconds).
 import { useSyncExternalStore } from 'react'
+import { inGroupCall } from './gcall'
 import { t } from './i18n'
 import { sb } from './sb'
 
@@ -22,6 +23,7 @@ let cur: Call | null = null
 const subs = new Set<() => void>()
 const set = (c: Call | null) => { cur = c; subs.forEach((f) => f()) }
 const patch = (p: Partial<Call>) => { if (cur) set({ ...cur, ...p }) }
+export const isInCall = () => !!cur && cur.phase !== 'ended'
 export const useCall = () => useSyncExternalStore((f) => (subs.add(f), () => subs.delete(f)), () => cur)
 
 let me = ''
@@ -65,7 +67,7 @@ const media = (video: boolean, front = true) =>
     video: video ? { facingMode: front ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } : false,
   })
 
-const iceServers = async () => {
+export const iceServers = async () => {
   if (ice) return ice
   try {
     const { data } = await sb.functions.invoke('turn')
@@ -176,7 +178,7 @@ const finish = async (outcome: string, tell: boolean) => {
 
 // ---------- actions ----------
 export const startCall = async (chat: string, peer: Peer, video: boolean): Promise<string | null> => {
-  if (cur && cur.phase !== 'ended') return 'busy'
+  if ((cur && cur.phase !== 'ended') || inGroupCall()) return 'busy'
   let local: MediaStream
   try { local = await media(video) } catch { return 'denied' }
   const { data, error } = await sb.from('calls').insert({ chat_id: chat, callee: peer.id, video }).select('id').single()
@@ -241,7 +243,7 @@ const ringIn = async (r: Row) => {
   if (r.callee !== me || r.state !== 'ringing') return
   if (Date.now() - new Date(r.created_at).getTime() > RING_MS) return
   if (cur && cur.id === r.id) return
-  if (cur && cur.phase !== 'ended') { sb.from('calls').update({ state: 'busy' }).eq('id', r.id).eq('state', 'ringing').then(); return }
+  if ((cur && cur.phase !== 'ended') || inGroupCall()) { sb.from('calls').update({ state: 'busy' }).eq('id', r.id).eq('state', 'ringing').then(); return }
   const { data: p } = await sb.from('profiles').select('id, name, phone, avatar_url').eq('id', r.caller).single()
   const peer: Peer = { id: r.caller, name: p?.name || (p?.phone ? '+' + p.phone : '…'), avatar: p?.avatar_url ?? null }
   logged = false
@@ -290,6 +292,7 @@ export const watchCalls = (uid: string) => {
 
 /** A call line in the chat, from the reader's side: "Outgoing call", "Missed call", ... */
 export const callText = (body: string, mine: boolean, video: boolean) => {
+  if (body === 'group') return t(video ? 'gcallVideo' : 'groupCall')
   const k = body === 'missed' ? (mine ? 'callNoAnswer' : 'callMissed') : body === 'declined' ? 'callDeclined'
     : body === 'failed' ? 'callFailed' : video ? (mine ? 'vcallOut' : 'vcallIn') : mine ? 'callOut' : 'callIn'
   return t(k)

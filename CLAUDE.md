@@ -71,10 +71,13 @@ delete_my_account() RPC; messages stay with sender null ("Deleted account"), own
 guard_message_update allows sender -> null only when the profile is gone. Client removes avatars first.
 Stickers: a text message of 1-3 emoji renders big with no bubble (isSticker in Chat.tsx); smile button opens a tray of 32
 emoji that send at once. No migration. GIFs would need a Tenor/Giphy key (not done).
+Group calls (0017): table gcalls (chat, started_by, video, ended_at), INSERT rings members (realtime + push action 'gcall').
+Mesh WebRTC up to 6 people (src/gcall.ts, screens/GroupCall.tsx): presence on private channel gcall:<id>, the smaller id
+offers; last one out sets ended_at; an open call with nobody in it is closed as stale. Chat shows a green Join bar.
+Tested with 3 headless browsers (all see 3 videos). One-to-one calls treat a group call as busy.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
 
-Next: owner to choose. Ideas: Android package (PWABuilder), real SMS provider, custom domain, stickers/GIFs,
-group calls, dark/light toggle.
+Next: owner to choose. Ideas: Android package (PWABuilder), real SMS provider, GIFs (needs a key).
 Owner still to test push, voice and calls on a real iPhone/iPad.

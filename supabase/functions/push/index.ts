@@ -5,6 +5,7 @@
 //   GET ?action=key                -> { key }   public VAPID key for PushManager.subscribe
 //   POST { action: 'send', id }    (trigger)    notify the other members of the message's chat
 //   POST { action: 'call', id }    (trigger)    ring the person being called
+//   POST { action: 'gcall', id }   (trigger)    ring the other members of a group call
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -12,13 +13,13 @@ const cors = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 }
 const SUBJECT = 'https://chat.nuronix.tech/'
-const WORDS: Record<string, { photo: string; file: string; voice: string; video: string; call: string; vcall: string; missed: string }> = {
-  en: { photo: '📷 Photo', file: '📎 File', voice: '🎤 Voice message', video: '🎬 Video', call: '📞 Incoming call', vcall: '🎥 Incoming video call', missed: '📞 Missed call' },
-  ru: { photo: '📷 Фото', file: '📎 Файл', voice: '🎤 Голосовое сообщение', video: '🎬 Видео', call: '📞 Входящий звонок', vcall: '🎥 Входящий видеозвонок', missed: '📞 Пропущенный звонок' },
-  tg: { photo: '📷 Акс', file: '📎 Файл', voice: '🎤 Паёми овозӣ', video: '🎬 Видео', call: '📞 Занги воридотӣ', vcall: '🎥 Видеозанги воридотӣ', missed: '📞 Занги қабулнашуда' },
-  fa: { photo: '📷 عکس', file: '📎 فایل', voice: '🎤 پیام صوتی', video: '🎬 ویدیو', call: '📞 تماس ورودی', vcall: '🎥 تماس تصویری ورودی', missed: '📞 تماس بی‌پاسخ' },
-  ar: { photo: '📷 صورة', file: '📎 ملف', voice: '🎤 رسالة صوتية', video: '🎬 فيديو', call: '📞 مكالمة واردة', vcall: '🎥 مكالمة فيديو واردة', missed: '📞 مكالمة فائتة' },
-  tr: { photo: '📷 Fotoğraf', file: '📎 Dosya', voice: '🎤 Sesli mesaj', video: '🎬 Video', call: '📞 Gelen arama', vcall: '🎥 Gelen görüntülü arama', missed: '📞 Cevapsız arama' },
+const WORDS: Record<string, { photo: string; file: string; voice: string; video: string; call: string; vcall: string; missed: string; gcall: string; gvcall: string }> = {
+  en: { photo: '📷 Photo', file: '📎 File', voice: '🎤 Voice message', video: '🎬 Video', call: '📞 Incoming call', vcall: '🎥 Incoming video call', missed: '📞 Missed call', gcall: '📞 Group call', gvcall: '🎥 Group video call' },
+  ru: { photo: '📷 Фото', file: '📎 Файл', voice: '🎤 Голосовое сообщение', video: '🎬 Видео', call: '📞 Входящий звонок', vcall: '🎥 Входящий видеозвонок', missed: '📞 Пропущенный звонок', gcall: '📞 Групповой звонок', gvcall: '🎥 Групповой видеозвонок' },
+  tg: { photo: '📷 Акс', file: '📎 Файл', voice: '🎤 Паёми овозӣ', video: '🎬 Видео', call: '📞 Занги воридотӣ', vcall: '🎥 Видеозанги воридотӣ', missed: '📞 Занги қабулнашуда', gcall: '📞 Занги гурӯҳӣ', gvcall: '🎥 Видеозанги гурӯҳӣ' },
+  fa: { photo: '📷 عکس', file: '📎 فایل', voice: '🎤 پیام صوتی', video: '🎬 ویدیو', call: '📞 تماس ورودی', vcall: '🎥 تماس تصویری ورودی', missed: '📞 تماس بی‌پاسخ', gcall: '📞 تماس گروهی', gvcall: '🎥 تماس تصویری گروهی' },
+  ar: { photo: '📷 صورة', file: '📎 ملف', voice: '🎤 رسالة صوتية', video: '🎬 فيديو', call: '📞 مكالمة واردة', vcall: '🎥 مكالمة فيديو واردة', missed: '📞 مكالمة فائتة', gcall: '📞 مكالمة جماعية', gvcall: '🎥 مكالمة فيديو جماعية' },
+  tr: { photo: '📷 Fotoğraf', file: '📎 Dosya', voice: '🎤 Sesli mesaj', video: '🎬 Video', call: '📞 Gelen arama', vcall: '🎥 Gelen görüntülü arama', missed: '📞 Cevapsız arama', gcall: '📞 Grup araması', gvcall: '🎥 Görüntülü grup araması' },
 }
 
 // ---------- Web Push (RFC 8291 aes128gcm + RFC 8292 VAPID), WebCrypto only ----------
@@ -157,6 +158,29 @@ async function handle(req: Request): Promise<Response> {
     for (const s of subs ?? []) {
       const w = WORDS[s.lang as string] ?? WORDS.en
       const data = { title: who, body: c.video ? w.vcall : w.call, chat: c.chat_id, call: c.id, icon: caller?.avatar_url || null }
+      const res = await push(s.sub as Sub, data, keys, 60).catch(() => null)
+      if (res && (res.status === 404 || res.status === 410)) await db.from('push_subs').delete().eq('endpoint', s.endpoint)
+      else if (res?.ok) sent++
+    }
+    return json({ ok: true, sent })
+  }
+
+  if (action === 'gcall') {
+    if (req.headers.get('x-hook') !== row.hook) return json({ error: 'forbidden' }, 403)
+    const { data: g } = await db.from('gcalls').select('id, chat_id, started_by, video, ended_at').eq('id', body.id).single()
+    if (!g || g.ended_at) return json({ ok: true, sent: 0 })
+    const [{ data: chat }, { data: who }, { data: members }] = await Promise.all([
+      db.from('chats').select('title').eq('id', g.chat_id).single(),
+      db.from('profiles').select('name').eq('id', g.started_by).maybeSingle(),
+      db.from('chat_members').select('user_id').eq('chat_id', g.chat_id).eq('muted', false).neq('user_id', g.started_by),
+    ])
+    const ids = (members ?? []).map((x) => x.user_id)
+    if (!ids.length) return json({ ok: true, sent: 0 })
+    const { data: subs } = await db.from('push_subs').select('endpoint, sub, lang').in('user_id', ids)
+    let sent = 0
+    for (const s of subs ?? []) {
+      const w = WORDS[s.lang as string] ?? WORDS.en
+      const data = { title: chat?.title || 'Nuronchat', body: `${who?.name || ''}: ${g.video ? w.gvcall : w.gcall}`, chat: g.chat_id, gcall: g.id, icon: null }
       const res = await push(s.sub as Sub, data, keys, 60).catch(() => null)
       if (res && (res.status === 404 || res.status === 410)) await db.from('push_subs').delete().eq('endpoint', s.endpoint)
       else if (res?.ok) sent++
