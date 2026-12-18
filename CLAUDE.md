@@ -64,6 +64,7 @@ Bottom tab bar (App.tsx): Chats / Calls (screens/Calls.tsx, call history from ta
 Settings; hidden on phones while a chat is open. Empty pane on wide screens shows the floating logo on a dotted wall.
 Speed: media signed links are 7-day, batched (createSignedUrls) and kept in localStorage (nuronchat:urls) so the
 browser reuses cached files; the service worker caches photos/thumbs/avatars (cache 'media', key = path without token).
+Photo send preview (Chat.tsx pend): HD switch, remembered in localStorage nuronchat:hd; standard = 1600 px q.85, HD = 4096 px q.92.
 Video thumbs: videoInfo waits for loadeddata (iPhone); a video without thumb shows its own first frame (#t=0.1).
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.

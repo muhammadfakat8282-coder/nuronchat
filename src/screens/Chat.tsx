@@ -382,13 +382,27 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     for (let i = 0; i < body.length; i += 4000) await insert({ ...base(), body: body.slice(i, i + 4000) })
   }
 
-  const attach = async (files: FileList | null) => {
-    for (const f of Array.from(files || [])) {
+  // Photos go through a short preview with an HD switch (the last choice is remembered); other files go straight out.
+  const [pend, setPend] = useState<{ files: File[]; urls: string[] } | null>(null)
+  const [hd, setHd] = useState(() => localStorage.getItem('nuronchat:hd') === '1')
+  const isPhoto = (f: File) => /^image\/(jpeg|png|webp|heic|heif)$/.test(f.type)
+  const attach = (list: FileList | null) => {
+    const files = Array.from(list || [])
+    if (!files.length) return
+    if (files.some(isPhoto)) setPend({ files, urls: files.map((f) => (isPhoto(f) ? URL.createObjectURL(f) : '')) })
+    else sendFiles(files, false)
+  }
+  const closePend = () => { pend?.urls.forEach((u) => u && URL.revokeObjectURL(u)); setPend(null) }
+  const sendPend = () => { if (!pend) return; const f = pend.files; closePend(); sendFiles(f, hd) }
+  const toggleHd = () => setHd((v) => { localStorage.setItem('nuronchat:hd', v ? '0' : '1'); return !v })
+
+  const sendFiles = async (files: File[], big: boolean) => {
+    for (const f of files) {
       if (f.size > 50 * 1048576) { toast(t('tooBig')); continue }
       if (/^video\//.test(f.type)) { await sendVideo(f); continue }
       const isImg = /^image\/(jpeg|png|webp|gif|heic|heif)$/.test(f.type)
       let blob: Blob = f
-      if (isImg && f.type !== 'image/gif') blob = await shrink(f, 1600).catch(() => f)
+      if (isImg && f.type !== 'image/gif') blob = await (big ? shrink(f, 4096, 0.92) : shrink(f, 1600)).catch(() => f)
       const id = uuid()
       const ext = isImg && f.type !== 'image/gif' ? 'jpg' : (f.name.split('.').pop() || 'bin').replace(/[^a-z0-9]/gi, '').slice(0, 8)
       const path = `${chat.id}/${id}.${ext}`
@@ -689,6 +703,25 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
         )}
       </footer>
 
+      {pend && (
+        <div className="send-prev" role="dialog" aria-label={t('send')}>
+          <div className="sp-top">
+            <button className="icon" onClick={closePend} aria-label={t('cancel')}><Icon n="close" /></button>
+            <button className={`hd${hd ? ' on' : ''}`} onClick={toggleHd} aria-pressed={hd}>
+              <b>HD</b><span>{t(hd ? 'hdOn' : 'hdOff')}</span>
+            </button>
+          </div>
+          <div className={`sp-pics n${Math.min(pend.files.length, 3)}`}>
+            {pend.files.map((f, i) => pend.urls[i]
+              ? <img key={i} src={pend.urls[i]} alt="" />
+              : <span key={i} className="sp-file"><Icon n="file" size={30} /><small>{f.name}</small></span>)}
+          </div>
+          <form className="sp-bot" onSubmit={(e) => { e.preventDefault(); sendPend() }}>
+            <input dir="auto" value={text} onChange={(e) => setText(e.target.value)} placeholder={t('caption')} />
+            <button className="icon acc send" aria-label={t('send')}><Icon n="send" /></button>
+          </form>
+        </div>
+      )}
       {menu && <MsgMenu node={menu.node} mine={reacts[menu.m.id]?.[me.id]} onReact={(e) => react(menu.m, e)} actions={actionsFor(menu.m)} onClose={() => setMenu(null)} />}
 
       {fwdMsg && (
