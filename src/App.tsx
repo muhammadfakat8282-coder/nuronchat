@@ -5,6 +5,7 @@ import { onPushOpen, refreshPush } from './push'
 import { loadBlocks, sb, startPresence, useAuth, type Profile } from './sb'
 import { Login, Setup } from './screens/Auth'
 import { CallScreen } from './screens/Call'
+import { Calls } from './screens/Calls'
 import { Chat } from './screens/Chat'
 import { ChatList, useChats } from './screens/ChatList'
 import { Info, NewChat, NewGroup, Settings } from './screens/People'
@@ -25,12 +26,14 @@ const USER = 'nuronchat:u'
 }
 type Invite = { id: string; title: string | null; avatar_url: string | null; members: number; joined: boolean }
 
+type Tab = 'chats' | 'calls' | 'people' | 'settings'
 type View = { k: 'none' } | { k: 'chat'; id: string; at?: string } | { k: 'info'; id: string } | { k: 'new' } | { k: 'group' } | { k: 'settings' }
 
 const Main = ({ me }: { me: Profile }) => {
   useLang()
   const { chats, reload } = useChats(me.id)
   const [view, setView] = useState<View>({ k: 'none' })
+  const [tab, setTab] = useState<Tab>('chats')
   const [net, setNet] = useState(navigator.onLine)
 
   useEffect(() => startPresence(me.id), [me.id])
@@ -115,7 +118,8 @@ const Main = ({ me }: { me: Profile }) => {
 
   let pane = (
     <div className="blank">
-      <Logo size={88} />
+      <div className="blank-logo"><Logo size={96} /></div>
+      <h2>Nuronchat</h2>
       <p>{t('pickChat')}</p>
     </div>
   )
@@ -128,8 +132,23 @@ const Main = ({ me }: { me: Profile }) => {
   return (
     <div className={`app${view.k !== 'none' ? ' has-pane' : ''}`}>
       {!net && <div className="offline"><Icon n="globe" size={16} /> {t('offline')}</div>}
-      <ChatList me={me} chats={chats} active={'id' in view ? view.id : null}
-        onOpen={open} onNew={() => go({ k: 'new' })} onGroup={() => go({ k: 'group' })} onSettings={() => go({ k: 'settings' })} />
+      <div className="side">
+        <div className="side-c">
+          {tab === 'chats' && <ChatList me={me} chats={chats} active={'id' in view ? view.id : null}
+            onOpen={open} onNew={() => setTab('people')} onGroup={() => go({ k: 'group' })} onSettings={() => setTab('settings')} />}
+          {tab === 'calls' && <Calls me={me} onOpen={(id) => open(id)} />}
+          {tab === 'people' && <NewChat chats={chats || []} onGroup={() => go({ k: 'group' })} onOpen={(id) => open(id)} />}
+          {tab === 'settings' && <Settings me={me} />}
+        </div>
+        <nav className="tabbar" aria-label="Nuronchat">
+          {([['chats', 'chat', t('chats')], ['calls', 'phone', t('calls')], ['people', 'person', t('contacts')], ['settings', 'gear', t('settings')]] as const).map(([k, ic, label]) => (
+            <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>
+              <span className="tb-i"><Icon n={ic} size={24} />{k === 'chats' && unread > 0 && <i className="tb-badge">{unread > 99 ? '99+' : unread}</i>}</span>
+              <small>{label}</small>
+            </button>
+          ))}
+        </nav>
+      </div>
       <div className="pane">{pane}</div>
       <CallScreen />
       {inv && (

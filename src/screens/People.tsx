@@ -58,7 +58,7 @@ const Person = ({ p, right, onClick }: { p: { id: string; name: string; avatar_u
 const known = (chats: ChatRow[]): Found[] =>
   chats.filter((c) => !c.is_group && c.peer_id).map((c) => ({ id: c.peer_id!, name: c.peer_name || '', avatar_url: c.peer_avatar, phone: c.peer_phone || '' }))
 
-export const NewChat = ({ chats, onBack, onOpen }: { chats: ChatRow[]; onBack: () => void; onOpen: (id: string) => void }) => {
+export const NewChat = ({ chats, onBack, onOpen, onGroup }: { chats: ChatRow[]; onBack?: () => void; onOpen: (id: string) => void; onGroup?: () => void }) => {
   useLang()
   const open = async (p: Found) => {
     const { data, error } = await sb.rpc('open_direct', { other: p.id })
@@ -68,9 +68,10 @@ export const NewChat = ({ chats, onBack, onOpen }: { chats: ChatRow[]; onBack: (
   const ppl = known(chats)
   return (
     <section className="panel">
-      <Header title={t('newChat')} onBack={onBack} />
+      <Header title={onBack ? t('newChat') : t('contacts')} onBack={onBack} />
       <div className="pad">
         <Lookup onFound={open} />
+        {onGroup && <button className="person tap newgroup" onClick={onGroup}><span className="ng-i"><Icon n="group" /></span><b>{t('newGroup')}</b></button>}
         {ppl.length > 0 && <h3>{t('people')}</h3>}
         {ppl.map((p) => <Person key={p.id} p={p} onClick={() => open(p)} />)}
       </div>
@@ -291,7 +292,7 @@ const MyLink = ({ u }: { u: string }) => {
   )
 }
 
-export const Settings = ({ me, onBack }: { me: Profile; onBack: () => void }) => {
+export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) => {
   const lang = useLang()
   const [ask, setAsk] = useState(false)
   const [push, setPush] = useState<PushState>(pushState)

@@ -93,16 +93,24 @@ h3 { font-size: 14px; color: var(--acc); margin: 22px 4px 8px; font-weight: 600 
 
 /* Layout: list beside the open pane on wide screens, one at a time on phones */
 .app { height: 100%; display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr) }
-.list { background: var(--side); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; height: 100%; position: relative; overflow: hidden }
+.side { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--side); border-inline-end: 1px solid var(--line); overflow: hidden }
+.side-c { flex: 1; min-height: 0; display: flex; flex-direction: column }
+.side-c > * { flex: 1; min-height: 0 }
+.list { background: var(--side); display: flex; flex-direction: column; height: 100%; position: relative; overflow: hidden }
 .pane { height: 100%; overflow: hidden; background: var(--wall) }
 @media (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr) }
   .app .pane { display: none }
-  .app.has-pane .list { display: none }
+  .app.has-pane .side { display: none }
   .app.has-pane .pane { display: block }
 }
 .offline { position: fixed; top: 0; inset-inline: 0; z-index: 30; background: var(--sun); color: #0b1220; text-align: center; font-size: 13px; padding: calc(4px + env(safe-area-inset-top)) 8px 4px; display: flex; gap: 6px; justify-content: center; align-items: center }
-.blank { height: 100%; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--mut); text-align: center; padding: 20px }
+.blank { height: 100%; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--mut); text-align: center; padding: 20px;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--acc) 14%, transparent), transparent 55%), radial-gradient(color-mix(in srgb, var(--ink) 7%, transparent) 1px, transparent 1.5px) 0 0 / 22px 22px }
+.blank h2 { margin: 8px 0 0; color: var(--ink); font-size: 26px; letter-spacing: -.3px }
+.blank p { margin: 0; padding: 7px 14px; border-radius: 99px; background: color-mix(in srgb, var(--side) 70%, transparent) }
+.blank-logo { filter: drop-shadow(0 12px 30px color-mix(in srgb, var(--acc) 40%, transparent)); animation: float 4s ease-in-out infinite }
+@keyframes float { 50% { transform: translateY(-6px) } }
 
 /* Top bars */
 .bar { display: flex; align-items: center; gap: 4px; min-height: 60px; padding: env(safe-area-inset-top) 8px 0; background: var(--side); border-bottom: 1px solid var(--line); flex: none }
@@ -373,3 +381,28 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .pick-l .person.on { background: color-mix(in srgb, var(--acc) 12%, transparent) }
 .pick-l .tick { margin-inline-start: auto; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; flex: none; color: var(--acc-ink) }
 .pick-l .person.on .tick { background: var(--acc); border-color: var(--acc) }
+
+/* Bottom tab bar */
+.tabbar { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--side) 88%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px) }
+.tabbar button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 50px; justify-content: center; color: var(--mut); border-radius: 14px; transition: color .15s }
+.tabbar button small { font-size: 11.5px; font-weight: 600; letter-spacing: .1px }
+.tabbar button.on { color: var(--acc) }
+.tabbar .tb-i { position: relative; display: grid; place-items: center; width: 56px; height: 30px; border-radius: 99px; transition: background .2s }
+.tabbar button.on .tb-i { background: color-mix(in srgb, var(--acc) 15%, transparent) }
+.tabbar button:active .tb-i { transform: scale(.92) }
+.tb-badge { position: absolute; top: -4px; inset-inline-end: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--red); color: #fff; font: 700 11px/18px system-ui; font-style: normal; box-shadow: 0 0 0 2px var(--side) }
+.side .rows { flex: 1; overflow-y: auto }
+.side .panel { background: var(--side) }
+.side .panel > .pad, .side .panel > .rows { flex: 1; overflow-y: auto }
+/* Calls tab */
+.call-row { display: flex; align-items: center; gap: 4px; padding-inline-end: 10px }
+.call-row .cr-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: start; padding: 0 }
+.call-row .chat-m { flex: 1; min-width: 0 }
+.call-what { display: flex; align-items: center; gap: 5px; font-size: 14px }
+.miss { color: var(--red) !important }
+.arrow { display: inline-block; font-size: 14px; color: #22c55e }
+.arrow.out { transform: rotate(180deg) }
+.call-what.miss .arrow { color: var(--red) }
+.newgroup { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 12px; margin: 6px 0 }
+.newgroup .ng-i { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 15%, transparent); color: var(--acc) }
+.newgroup b { color: var(--acc) }

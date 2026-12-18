@@ -173,6 +173,10 @@ const en = {
   myLink: 'Your link',
   thisIsYou: 'This is your own link.',
   notFound: 'No one found. Check the @username or number.',
+  calls: 'Calls',
+  contacts: 'Contacts',
+  noCalls: 'No calls yet',
+  noCallsHint: 'Call someone from your chat with them.',
 }
 type Dict = typeof en
 
@@ -339,6 +343,10 @@ const ru: Dict = {
   myLink: 'Ваша ссылка',
   thisIsYou: 'Это ваша собственная ссылка.',
   notFound: 'Никто не найден. Проверьте @имя или номер.',
+  calls: 'Звонки',
+  contacts: 'Контакты',
+  noCalls: 'Звонков пока нет',
+  noCallsHint: 'Позвоните из чата с человеком.',
 }
 
 const tg: Dict = {
@@ -504,6 +512,10 @@ const tg: Dict = {
   myLink: 'Пайванди шумо',
   thisIsYou: 'Ин пайванди худи шумост.',
   notFound: 'Касе ёфт нашуд. @ном ё рақамро санҷед.',
+  calls: 'Зангҳо',
+  contacts: 'Тамосҳо',
+  noCalls: 'Ҳоло занг нест',
+  noCallsHint: 'Аз чат бо шахс занг занед.',
 }
 
 const fa: Dict = {
@@ -669,6 +681,10 @@ const fa: Dict = {
   myLink: 'لینک شما',
   thisIsYou: 'این لینک خود شماست.',
   notFound: 'کسی پیدا نشد. @نام\u200cکاربری یا شماره را بررسی کنید.',
+  calls: 'تماس‌ها',
+  contacts: 'مخاطبان',
+  noCalls: 'هنوز تماسی نیست',
+  noCallsHint: 'از داخل چت با هر کس می‌توانید تماس بگیرید.',
 }
 
 const ar: Dict = {
@@ -834,6 +850,10 @@ const ar: Dict = {
   myLink: 'رابطك',
   thisIsYou: 'هذا رابطك أنت.',
   notFound: 'لم يُعثر على أحد. تحقق من @الاسم أو الرقم.',
+  calls: 'المكالمات',
+  contacts: 'جهات الاتصال',
+  noCalls: 'لا مكالمات بعد',
+  noCallsHint: 'اتصل بأي شخص من محادثتك معه.',
 }
 
 const tr: Dict = {
@@ -999,6 +1019,10 @@ const tr: Dict = {
   myLink: 'Bağlantınız',
   thisIsYou: 'Bu sizin kendi bağlantınız.',
   notFound: 'Kimse bulunamadı. @adı veya numarayı kontrol edin.',
+  calls: 'Aramalar',
+  contacts: 'Kişiler',
+  noCalls: 'Henüz arama yok',
+  noCallsHint: 'Birini sohbetinizden arayın.',
 }
 
 const dicts: Record<Lang, Dict> = { en, ru, tg, fa, ar, tr }

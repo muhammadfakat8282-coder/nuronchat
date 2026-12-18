@@ -79,7 +79,6 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
         <button className="icon me" onClick={onSettings} aria-label={t('settings')}><Avatar name={me.name} url={me.avatar_url} id={me.id} size={34} /></button>
         <div className="bar-t"><b className="brand">{t('chats')}</b></div>
         <button className="icon" onClick={onGroup} aria-label={t('newGroup')}><Icon n="group" /></button>
-        <button className="icon" onClick={onSettings} aria-label={t('settings')}><Icon n="gear" /></button>
       </header>
       <label className="search">
         <Icon n="search" size={18} />

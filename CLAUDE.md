@@ -54,12 +54,14 @@ if set. Key works (credentials generated); owner's Cloudflare account has a card
 ways, decline, cancel -> missed. Not yet tested on real phones.
 Message menu (screens/MsgMenu.tsx): long press lifts the bubble (DOM clone) over a blurred chat, quick reactions +
 full emoji sheet (src/emoji.ts; 0014 allows any emoji), actions below. Forward picks several chats with search.
-Email sign-in (owner chose email for now, no SMS yet): Login starts with email OTP (signInWithOtp email, 6-digit code,
+Email sign-in (owner chose email for now, no SMS yet): Login starts with email OTP (signInWithOtp email, 8-digit code,
 verifyOtp type 'email'); phone link kept for the test numbers. Usernames (0015): profiles.username unique ^[a-z][a-z0-9_]{3,31}$,
 required at Setup; find_user takes @username or phone digits; personal link ?u=username opens a chat (Settings > Your link).
-Email goes through custom SMTP = Resend (smtp.resend.com, domain lingobars.com verified in the connected Resend account);
+Email goes through custom SMTP = Resend (smtp.resend.com, domain nuronix.tech verified in the connected Resend account, sender login@nuronix.tech);
 owner sets SMTP + email templates (supabase/templates/code.html, needs {{ .Token }}) in the dashboard (auth API is 403).
 Test users now have usernames ali_test / reza_test.
+Bottom tab bar (App.tsx): Chats / Calls (screens/Calls.tsx, call history from table calls) / Contacts (NewChat) /
+Settings; hidden on phones while a chat is open. Empty pane on wide screens shows the floating logo on a dotted wall.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
 
