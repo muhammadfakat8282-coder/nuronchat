@@ -125,6 +125,11 @@ const Video = ({ m, onPlay }: { m: Message; onPlay: (src: string) => void }) => 
   )
 }
 
+/** A text message of one to three emoji is shown as a big animated sticker, without a bubble. */
+const STICKER = /^(?:(?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u20E3|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200D\p{Extended_Pictographic})*\s*){1,3}$/u
+const isSticker = (m: Message) => m.kind === 'text' && !m.deleted && !m.fwd && !m.reply_to && STICKER.test(m.body.trim())
+const STICKERS = ['❤️', '😂', '😍', '🥰', '😘', '🤗', '😎', '🥳', '😭', '😢', '😡', '🤯', '😱', '🙏', '👍', '👏', '💪', '🔥', '🎉', '🎂', '🌹', '💐', '☕', '🍰', '😴', '🤔', '🙈', '😇', '🤝', '👋', '💯', '✨']
+
 /** The best format this browser can record: Opus in WebM (Chrome, Firefox), else AAC in MP4 (Safari). */
 const recMime = () => ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find((x) => MediaRecorder.isTypeSupported?.(x)) || ''
 
@@ -382,6 +387,12 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     for (let i = 0; i < body.length; i += 4000) await insert({ ...base(), body: body.slice(i, i + 4000) })
   }
 
+  const [tray, setTray] = useState(false)
+  const sendSticker = async (e: string) => {
+    setTray(false); setReply(null)
+    await insert({ ...base(), body: e })
+  }
+
   // Photos go through a short preview with an HD switch (the last choice is remembered); other files go straight out.
   const [pend, setPend] = useState<{ files: File[]; urls: string[] } | null>(null)
   const [hd, setHd] = useState(() => localStorage.getItem('nuronchat:hd') === '1')
@@ -620,7 +631,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                 onPointerDown={(e) => { if (e.pointerType !== 'mouse') { const { clientX: x, clientY: y } = e; press.current = window.setTimeout(() => openMenu(m, x, y), 450) } }}
                 onPointerUp={() => clearTimeout(press.current)} onPointerMove={() => clearTimeout(press.current)} onPointerCancel={() => clearTimeout(press.current)}>
                 {chat.is_group && !mine && (first ? <button className="avbtn" onClick={() => showPerson(m.sender_id)} aria-label={who(m.sender_id)}><Avatar name={who(m.sender_id)} url={byId.get(m.sender_id || '')?.avatar_url} id={m.sender_id} size={32} /></button> : <span className="av-sp" />)}
-                <div className={`bub${(m.kind === 'image' || m.kind === 'video') && !m.deleted ? ' pic' : ''}${m.deleted ? ' gone' : ''}`}>
+                <div className={`bub${(m.kind === 'image' || m.kind === 'video') && !m.deleted ? ' pic' : ''}${m.deleted ? ' gone' : ''}${isSticker(m) ? ` sticker n${[...m.body.trim().matchAll(/\p{Extended_Pictographic}/gu)].length}` : ''}`}>
                   {chat.is_group && !mine && first && <b className="from" onClick={() => showPerson(m.sender_id)}>{who(m.sender_id)}</b>}
                   {m.fwd && !m.deleted && <small className="fwd"><Icon n="fwd" size={14} /> {t('fwdFrom', { n: m.fwd })}</small>}
                   {r && !m.deleted && (
@@ -681,12 +692,21 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
             <button className="sendb on" onClick={() => stopRec(true)} aria-label="send"><Icon n="send" /></button>
           </div>
         ) : (
+        <>
+        {tray && !editing && (
+          <div className="tray" role="listbox" aria-label={t('stickers')}>
+            {STICKERS.map((e) => <button key={e} onClick={() => sendSticker(e)} aria-label={e}>{e}</button>)}
+          </div>
+        )}
         <div className="row">
           {!editing && (
             <label className="icon" aria-label={t('file')}>
               <Icon n="clip" />
               <input type="file" multiple hidden onChange={(e) => { attach(e.target.files); e.target.value = '' }} />
             </label>
+          )}
+          {!editing && (
+            <button className={`icon${tray ? ' acc' : ''}`} onClick={() => setTray((v) => !v)} aria-label={t('stickers')} aria-expanded={tray}><Icon n="smile" /></button>
           )}
           <textarea id="composer" ref={input} rows={1} dir="auto" placeholder={t('message')} value={text}
             onChange={(e) => { setText(e.target.value); grow(e.target); typing() }}
@@ -700,6 +720,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
             <button className="sendb" onClick={startRec} aria-label={t('voice')}><Icon n="mic" /></button>
           )}
         </div>
+        </>
         )}
       </footer>
 

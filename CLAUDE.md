@@ -69,6 +69,8 @@ Video thumbs: videoInfo waits for loadeddata (iPhone); a video without thumb sho
 Theme switch (src/theme.ts, localStorage nuronchat:theme, data-theme on <html>). Delete account (0016):
 delete_my_account() RPC; messages stay with sender null ("Deleted account"), owned groups pass to an admin/oldest member;
 guard_message_update allows sender -> null only when the profile is gone. Client removes avatars first.
+Stickers: a text message of 1-3 emoji renders big with no bubble (isSticker in Chat.tsx); smile button opens a tray of 32
+emoji that send at once. No migration. GIFs would need a Tenor/Giphy key (not done).
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
