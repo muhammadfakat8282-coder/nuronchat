@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { fmtDay, fmtSeen, fmtTime, t, useLang } from '../i18n'
+import { fmtDay, fmtSeen, fmtTime, getLang, t, useLang } from '../i18n'
 import { mediaUrl, sb, type Poll, seenOk, setBlock, shrink, sysKey, ttlKey, useBlocked, useOnline, type ChatRow, type LinkInfo, type Member, type Message, type Profile } from '../sb'
 import { Avatar, fmtSize, Header, Hi, Icon, Ticks, toast } from '../ui'
 import { callText, startCall } from '../call'
@@ -9,6 +9,8 @@ import { openCall, startGroupCall, useGCall } from '../gcall'
 import { ProfileSheet } from './People'
 
 const PAGE = 50
+/** In Persian the verb follows "شما" (you): "شما ... کردید", not "کرد". */
+const sysLine = (s: string, mine: boolean) => (mine && getLang() === 'fa' ? s.replace(/(کرد|پیوست|ساخت)(?=\s*(\(|$))/, '$1ید') : s)
 const uuid = () => crypto.randomUUID()
 
 const URL_RE = /https?:\/\/[^\s<]+[^\s<.,:;"')\]!?]/
@@ -58,7 +60,7 @@ const Media = ({ m, onOpen }: { m: Message; onOpen: (src: string) => void }) => 
   return (
     <a className="fileb" href={src || undefined} target="_blank" rel="noopener noreferrer" download={m.media_name || undefined}>
       <span className="fi"><Icon n="file" /></span>
-      <span><b className="ell">{m.media_name || t('file')}</b><small>{m.media_size ? fmtSize(m.media_size) : ''}</small></span>
+      <span><b className="ell">{m.media_name || t('file')}</b><small dir="ltr">{m.media_size ? fmtSize(m.media_size) : ''}</small></span>
     </a>
   )
 }
@@ -165,7 +167,6 @@ const Video = ({ m, onPlay }: { m: Message; onPlay: (src: string) => void }) => 
   )
 }
 
-/** A shared location: a small OpenStreetMap picture with a pin; a tap opens it in maps. */
 /** A poll: tap an option to vote (again to take it back); one choice unless the poll allows several. */
 const PollBox = ({ m, votes, me, names, onVote }: { m: Message; votes: Record<string, number[]>; me: string; names: (id: string) => string; onVote: (o: number) => void }) => {
   const p = m.poll!
@@ -207,6 +208,7 @@ const OnceBox = ({ m, mine, opened, onOpen }: { m: Message; mine: boolean; opene
   </button>
 )
 
+/** A shared location: a small OpenStreetMap picture with a pin; a tap opens it in maps. */
 const Place = ({ body }: { body: string }) => {
   const [lat, lng] = body.split(',').map(Number)
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
@@ -534,7 +536,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     const fwd = m.fwd || (m.sender_id === me.id ? me.name : byId.get(m.sender_id || '')?.name) || null
     const { error } = await sb.from('messages').insert({
       id, chat_id: to, sender_id: me.id, kind: m.kind, body: m.body, media_path, media_name: m.media_name, media_size: m.media_size,
-      duration: m.duration ?? null, fwd, thumb,
+      duration: m.duration ?? null, fwd, thumb, poll: m.poll ?? null, link: m.link ?? null,
     })
     return !error
   }
@@ -832,7 +834,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   }
   const actionsFor = (m: Message): Action[] => [
     { icon: 'reply', label: t('reply'), run: () => { setReply(m); setEditing(null); input.current?.focus() } },
-    ...(m.view_once ? [] : [{ icon: 'fwd' as const, label: t('forward'), run: () => setFwdMsg(m) }]),
+    ...(m.view_once || m.kind === 'call' ? [] : [{ icon: 'fwd' as const, label: t('forward'), run: () => setFwdMsg(m) }]),
     ...(m.body && m.kind !== 'poll' && m.kind !== 'file' && m.kind !== 'call' && m.kind !== 'location' ? [{ icon: 'copy' as const, label: t('copy'), run: () => copy(m) }] : []),
     ...(canPin ? [{ icon: 'pin' as const, label: pinned === m.id ? t('unpin') : t('pin'), run: () => pin(pinned === m.id ? null : m.id) }] : []),
     ...(m.sender_id === me.id && m.kind === 'text' ? [{ icon: 'edit' as const, label: t('edit'), run: () => { setEditing(m); setReply(null); setText(m.body); input.current?.focus() } }] : []),
@@ -912,7 +914,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           const newDay = !prev || new Date(prev.created_at).toDateString() !== d.toDateString()
           const day = newDay && <div className="day"><span>{fmtDay(d)}</span></div>
           if (m.kind === 'system') return (
-            <Fragment key={m.id}>{day}<div className="day sys"><span>{t(sysKey(m.body), { n: who(m.sender_id), d: m.body.startsWith('ttl:') && m.body !== 'ttl:0' ? t(ttlKey(Number(m.body.slice(4)))) : '' })}</span></div></Fragment>
+            <Fragment key={m.id}>{day}<div className="day sys"><span>{sysLine(t(sysKey(m.body), { n: who(m.sender_id), d: m.body.startsWith('ttl:') && m.body !== 'ttl:0' ? t(ttlKey(Number(m.body.slice(4)))) : '' }), m.sender_id === me.id)}</span></div></Fragment>
           )
           const mine = m.sender_id === me.id
           const first = newDay || !prev || prev.sender_id !== m.sender_id || prev.kind === 'system'

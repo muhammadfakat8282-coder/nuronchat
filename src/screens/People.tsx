@@ -555,7 +555,7 @@ const FileRow = ({ m }: { m: Message }) => {
   return (
     <a className="item" href={src || undefined} target="_blank" rel="noopener noreferrer" download={m.media_name || undefined}>
       <Icon n="file" />
-      <span className="mute-t"><b className="ell">{m.media_name || t('file')}</b><small className="muted">{m.media_size ? fmtSize(m.media_size) : ''}</small></span>
+      <span className="mute-t"><b className="ell">{m.media_name || t('file')}</b><small className="muted" dir="ltr">{m.media_size ? fmtSize(m.media_size) : ''}</small></span>
     </a>
   )
 }

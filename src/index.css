@@ -581,3 +581,5 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .scap { position: absolute; bottom: 12px; inset-inline: 12px; text-align: center; background: #0008; padding: 8px 12px; border-radius: 12px; margin: 0; white-space: pre-wrap }
 .sseen { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 12px 12px max(14px, env(safe-area-inset-bottom)); color: #fff; font-weight: 600 }
 .swho { position: absolute; inset-inline: 0; bottom: 0; max-height: 50dvh; overflow-y: auto; background: var(--bg); color: var(--ink); border-radius: 20px 20px 0 0; padding: 12px 8px max(12px, env(safe-area-inset-bottom)) }
+/* Narrow phones: smaller header buttons so the name and last seen fit. */
+@media (max-width: 380px) { .chatv .bar { gap: 0; padding-inline: 4px } .chatv .bar .icon { width: 38px } }

@@ -103,6 +103,8 @@ Edge Function `once` (verify_jwt on) records once_views and returns a 60 s link,
 Profile photo: profiles.photo_vis all/contacts/nobody; 'nobody' keeps avatar_url empty and the address in my_avatar (own only),
 loadMe fills it back for my own screens; find_user hides photos from strangers unless 'all'.
 push v10: poll text; sweep also deletes expired statuses (+files) and view-once files older than 14 days.
+Check-up 2 (0024): trigger functions not callable over the API, indexes for new foreign keys; forwarding keeps poll/link
+and skips call messages; file size LTR; Persian "شما ... کردید" in system lines (sysLine); narrow-phone chat header.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
