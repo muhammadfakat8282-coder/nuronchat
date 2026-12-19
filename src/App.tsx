@@ -8,6 +8,7 @@ import { Login, Setup } from './screens/Auth'
 import { CallScreen } from './screens/Call'
 import { GroupCallScreen } from './screens/GroupCall'
 import { Calls } from './screens/Calls'
+import { Status, useStatuses } from './screens/Status'
 import { Chat } from './screens/Chat'
 import { ChatList, useChats } from './screens/ChatList'
 import { Info, NewChat, NewGroup, Settings } from './screens/People'
@@ -28,12 +29,13 @@ const USER = 'nuronchat:u'
 }
 type Invite = { id: string; title: string | null; avatar_url: string | null; members: number; joined: boolean }
 
-type Tab = 'chats' | 'calls' | 'people' | 'settings'
+type Tab = 'chats' | 'status' | 'calls' | 'people' | 'settings'
 type View = { k: 'none' } | { k: 'chat'; id: string; at?: string } | { k: 'info'; id: string } | { k: 'new' } | { k: 'group' } | { k: 'settings' }
 
 const Main = ({ me }: { me: Profile }) => {
   useLang()
   const { chats, reload } = useChats(me.id)
+  const st = useStatuses(me)
   const [view, setView] = useState<View>({ k: 'none' })
   const [tab, setTab] = useState<Tab>('chats')
   const [net, setNet] = useState(navigator.onLine)
@@ -41,8 +43,9 @@ const Main = ({ me }: { me: Profile }) => {
   useEffect(() => startPresence(me.id, me.show_seen !== false), [me.id, me.show_seen])
   useEffect(() => { loadBlocks() }, [me.id])
   useEffect(() => watchCalls(me.id), [me.id])
-  useEffect(() => watchGroupCalls({ id: me.id, name: me.name, avatar: me.avatar_url }), [me.id])
-  useEffect(() => { setGroupCallMe({ id: me.id, name: me.name, avatar: me.avatar_url }) }, [me.id, me.name, me.avatar_url])
+  const myPic = me.photo_vis === 'nobody' ? null : me.avatar_url
+  useEffect(() => watchGroupCalls({ id: me.id, name: me.name, avatar: myPic }), [me.id])
+  useEffect(() => { setGroupCallMe({ id: me.id, name: me.name, avatar: myPic }) }, [me.id, me.name, myPic])
   useEffect(() => {
     const on = () => setNet(true), off = () => setNet(false)
     addEventListener('online', on); addEventListener('offline', off)
@@ -140,14 +143,15 @@ const Main = ({ me }: { me: Profile }) => {
         <div className="side-c">
           {tab === 'chats' && <ChatList me={me} chats={chats} active={'id' in view ? view.id : null}
             onOpen={open} onNew={() => setTab('people')} onGroup={() => go({ k: 'group' })} onSettings={() => setTab('settings')} />}
+          {tab === 'status' && <Status me={me} st={st} />}
           {tab === 'calls' && <Calls me={me} onOpen={(id) => open(id)} />}
           {tab === 'people' && <NewChat chats={chats || []} onGroup={() => go({ k: 'group' })} onOpen={(id) => open(id)} />}
           {tab === 'settings' && <Settings me={me} />}
         </div>
         <nav className="tabbar" aria-label="Nuronchat">
-          {([['chats', 'chat', t('chats')], ['calls', 'phone', t('calls')], ['people', 'person', t('contacts')], ['settings', 'gear', t('settings')]] as const).map(([k, ic, label]) => (
+          {([['chats', 'chat', t('chats')], ['status', 'status', t('status')], ['calls', 'phone', t('calls')], ['people', 'person', t('contacts')], ['settings', 'gear', t('settings')]] as const).map(([k, ic, label]) => (
             <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>
-              <span className="tb-i"><Icon n={ic} size={24} />{k === 'chats' && unread > 0 && <i className="tb-badge">{unread > 99 ? '99+' : unread}</i>}</span>
+              <span className="tb-i"><Icon n={ic} size={24} />{k === 'chats' && unread > 0 && <i className="tb-badge">{unread > 99 ? '99+' : unread}</i>}{k === 'status' && st.unseen && <i className="tb-badge dot" />}</span>
               <small>{label}</small>
             </button>
           ))}

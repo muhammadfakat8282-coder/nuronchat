@@ -43,7 +43,7 @@ export default defineConfig({
           // Chat photos, video previews and profile pictures: keep a copy on the device. The signed link's token
           // changes, so the cache key is the file path alone. Videos are not cached (large, and played in ranges).
           {
-            urlPattern: ({ url }) => url.pathname.includes('/storage/v1/object/') && /\.(jpe?g|png|webp|gif)$/i.test(url.pathname),
+            urlPattern: ({ url }) => url.pathname.includes('/storage/v1/object/') && !url.pathname.includes('/once/') && /\.(jpe?g|png|webp|gif)$/i.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'media',

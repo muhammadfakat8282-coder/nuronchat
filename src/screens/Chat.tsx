@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fmtDay, fmtSeen, fmtTime, t, useLang } from '../i18n'
-import { mediaUrl, sb, seenOk, setBlock, shrink, sysKey, ttlKey, useBlocked, useOnline, type ChatRow, type LinkInfo, type Member, type Message, type Profile } from '../sb'
+import { mediaUrl, sb, type Poll, seenOk, setBlock, shrink, sysKey, ttlKey, useBlocked, useOnline, type ChatRow, type LinkInfo, type Member, type Message, type Profile } from '../sb'
 import { Avatar, fmtSize, Header, Hi, Icon, Ticks, toast } from '../ui'
 import { callText, startCall } from '../call'
 import { chatName } from './ChatList'
@@ -66,7 +66,7 @@ const Media = ({ m, onOpen }: { m: Message; onOpen: (src: string) => void }) => 
 const fmtDur = (sec: number) => { const n = Math.max(0, Math.round(sec)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` }
 
 /** What a message is, in one short line (quotes, reply bar). */
-const snippet = (m: Message) => (m.deleted ? t('deleted') : m.kind === 'image' ? t('photo') : m.kind === 'video' ? `🎬 ${t('video')}` : m.kind === 'voice' ? `🎤 ${t('voice')}` : m.kind === 'call' ? `📞 ${t(m.media_name === 'video' ? 'videoCall' : 'call')}` : m.kind === 'location' ? `📍 ${t('location')}` : m.kind === 'file' ? m.media_name || t('file') : m.body)
+const snippet = (m: Message) => (m.deleted ? t('deleted') : m.view_once ? `① ${t('photo')}` : m.kind === 'poll' ? `📊 ${m.body}` : m.kind === 'image' ? t('photo') : m.kind === 'video' ? `🎬 ${t('video')}` : m.kind === 'voice' ? `🎤 ${t('voice')}` : m.kind === 'call' ? `📞 ${t(m.media_name === 'video' ? 'videoCall' : 'call')}` : m.kind === 'location' ? `📍 ${t('location')}` : m.kind === 'file' ? m.media_name || t('file') : m.body)
 
 // Only one voice message plays at a time. Playback speed (1x, 1.5x, 2x) is shared and remembered.
 let playing: HTMLAudioElement | null = null
@@ -166,6 +166,47 @@ const Video = ({ m, onPlay }: { m: Message; onPlay: (src: string) => void }) => 
 }
 
 /** A shared location: a small OpenStreetMap picture with a pin; a tap opens it in maps. */
+/** A poll: tap an option to vote (again to take it back); one choice unless the poll allows several. */
+const PollBox = ({ m, votes, me, names, onVote }: { m: Message; votes: Record<string, number[]>; me: string; names: (id: string) => string; onVote: (o: number) => void }) => {
+  const p = m.poll!
+  const counts = p.options.map((_, i) => Object.values(votes).filter((v) => v.includes(i)).length)
+  const voters = Object.keys(votes).filter((u) => votes[u].length).length
+  const mine = votes[me] || []
+  const top = Math.max(1, ...counts)
+  const [who, setWho] = useState(false)
+  return (
+    <div className="poll">
+      <b dir="auto">{m.body}</b>
+      <small className="muted">{t(p.multi ? 'pollMulti' : 'pollOne')}</small>
+      {p.options.map((o, i) => (
+        <button key={i} className={`popt${mine.includes(i) ? ' on' : ''}`} onClick={() => onVote(i)} aria-pressed={mine.includes(i)}>
+          <span className="pchk">{mine.includes(i) && <Icon n="check" size={14} />}</span>
+          <span className="pbody">
+            <span className="prow"><span dir="auto">{o}</span><em>{counts[i]}</em></span>
+            <span className="pbar"><i style={{ width: `${(counts[i] / top) * 100}%` }} /></span>
+          </span>
+        </button>
+      ))}
+      <button className="link pvotes" onClick={() => setWho((v) => !v)} disabled={!voters}>{t('votes', { n: voters })}</button>
+      {who && (
+        <ul className="pwho">
+          {p.options.map((o, i) => counts[i] > 0 && (
+            <li key={i}><b dir="auto">{o}</b> <span>{Object.keys(votes).filter((u) => votes[u].includes(i)).map(names).join('، ')}</span></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** A view-once photo: the receiver opens it once (the `once` function hands out a short link), then it is gone. */
+const OnceBox = ({ m, mine, opened, onOpen }: { m: Message; mine: boolean; opened: boolean; onOpen: () => void }) => (
+  <button className={`once${opened ? ' done' : ''}`} onClick={onOpen} disabled={mine || opened || m.pending}>
+    <span className="once-i">1</span>
+    <span>{t(opened ? 'opened' : 'photo')}</span>
+  </button>
+)
+
 const Place = ({ body }: { body: string }) => {
   const [lat, lng] = body.split(',').map(Number)
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
@@ -195,6 +236,46 @@ const STICKERS = ['❤️', '😂', '😍', '🥰', '😘', '🤗', '😎', '�
 /** The best format this browser can record: Opus in WebM (Chrome, Firefox), else AAC in MP4 (Safari). */
 const recMime = () => ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find((x) => MediaRecorder.isTypeSupported?.(x)) || ''
 
+const putVote = (all: Record<string, Record<string, number[]>>, msg: string, user: string, o: number, on: boolean) => {
+  const cur = all[msg]?.[user] || []
+  const next = on ? (cur.includes(o) ? cur : [...cur, o]) : cur.filter((x) => x !== o)
+  return { ...all, [msg]: { ...(all[msg] || {}), [user]: next } }
+}
+/** New poll: a question, 2-12 options (a new empty row appears as you type), one or several answers. */
+const PollDlg = ({ onSend, onClose }: { onSend: (q: string, p: Poll) => void; onClose: () => void }) => {
+  const [q, setQ] = useState('')
+  const [opts, setOpts] = useState(['', ''])
+  const [multi, setMulti] = useState(false)
+  const set = (i: number, v: string) => setOpts((o) => {
+    const n = o.map((x, j) => (j === i ? v : x))
+    const last = n.length - 1
+    // Drop empty rows except the one being typed in, keep one empty row at the end (up to 12) and at least 2 rows.
+    const f = n.filter((x, j) => x.trim() || j === i || j === last)
+    if (f[f.length - 1].trim() && f.length < 12) f.push('')
+    while (f.length < 2) f.push('')
+    return f
+  })
+  const clean = opts.map((x) => x.trim()).filter(Boolean)
+  const ok = q.trim() && clean.length >= 2 && new Set(clean).size === clean.length
+  return (
+    <div className="scrim" onClick={onClose}>
+      <form className="dlg polldlg" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => { e.preventDefault(); if (ok) onSend(q.trim().slice(0, 300), { options: clean.map((x) => x.slice(0, 100)), multi }) }}>
+        <h3>{t('newPoll')}</h3>
+        <label className="field"><span>{t('question')}</span><input id="pollq" dir="auto" value={q} maxLength={300} autoFocus onChange={(e) => setQ(e.target.value)} /></label>
+        <span className="muted">{t('options')}</span>
+        {opts.map((o, i) => <input key={i} className="popt-in" dir="auto" value={o} maxLength={100} placeholder={t('option', { n: i + 1 })} onChange={(e) => set(i, e.target.value)} />)}
+        <button type="button" className="item" role="switch" aria-checked={multi} onClick={() => setMulti((v) => !v)}>
+          <span className="mute-t">{t('pollMultiAllow')}</span><span className={`tgl${multi ? ' on' : ''}`} aria-hidden="true" />
+        </button>
+        <div className="row end">
+          <button type="button" className="btn ghost" onClick={onClose}>{t('cancel')}</button>
+          <button className="btn" disabled={!ok}>{t('send')}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
 const setReact = (all: Record<string, Record<string, string>>, msg: string, user: string, emoji: string | null) => {
   const cur = { ...(all[msg] || {}) }
   if (emoji) cur[user] = emoji
@@ -238,6 +319,9 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const [want, setWant] = useState<string | null>(null)
   // Reactions: message id -> person -> emoji.
   const [reacts, setReacts] = useState<Record<string, Record<string, string>>>({})
+  // Poll votes: message -> person -> options; view-once photos that have been opened.
+  const [votes, setVotes] = useState<Record<string, Record<string, number[]>>>({})
+  const [opened, setOpened] = useState<Record<string, boolean>>({})
   const asked = useRef(new Set<string>())
   const [fwdMsg, setFwdMsg] = useState<Message | null>(null)
   const [pinned, setPinned] = useState<string | null>(null)
@@ -276,7 +360,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   // Load members and the latest page, then follow changes live.
   useEffect(() => {
     let live = true
-    setMsgs([]); setPinned(null); setRefs(new Map()); setReacts({}); asked.current = new Set(); setWant(null); setMore(true); setLoading(true); setReply(null); setEditing(null); setTypers({}); stick.current = true
+    setMsgs([]); setPinned(null); setRefs(new Map()); setReacts({}); setVotes({}); setOpened({}); asked.current = new Set(); setWant(null); setMore(true); setLoading(true); setReply(null); setEditing(null); setTypers({}); stick.current = true
     const loadMembers = () => sb.from('chat_members').select('user_id, role, last_read_at, profiles(*)').eq('chat_id', chat.id)
       .then(({ data }) => { if (live && data) setMembers(data as unknown as Member[]) })
     loadMembers()
@@ -307,6 +391,11 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
         const x = r as { message_id: string; user_id: string; emoji: string | null }
         if (x.message_id) setReacts((all) => setReact(all, x.message_id, x.user_id, x.emoji))
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'poll_votes', filter: f }, (e) => {
+        const x = (e.eventType === 'DELETE' ? e.old : e.new) as { message_id: string; user_id: string; option: number }
+        if (x.message_id) setVotes((all) => putVote(all, x.message_id, x.user_id, x.option, e.eventType !== 'DELETE'))
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'once_views' }, ({ new: r }) => setOpened((o) => ({ ...o, [(r as { message_id: string }).message_id]: true })))
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chats', filter: `id=eq.${chat.id}` }, ({ new: r }) => { const x = r as { pinned: string | null; ttl: number | null }; setPinned(x.pinned); setTtl(x.ttl) })
       .on('broadcast', { event: 'typing' }, ({ payload }) => setTypers((ty) => ({ ...ty, [payload.id]: Date.now() })))
       .subscribe()
@@ -398,7 +487,29 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     sb.from('reactions').select('message_id, user_id, emoji').in('message_id', ids).not('emoji', 'is', null).then(({ data }) => {
       if (data?.length) setReacts((all) => data.reduce((a, x) => setReact(a, x.message_id, x.user_id, x.emoji), all))
     })
+    const polls = msgs.filter((m) => m.kind === 'poll' && ids.includes(m.id)).map((m) => m.id)
+    if (polls.length) sb.from('poll_votes').select('message_id, user_id, option').in('message_id', polls).then(({ data }) => {
+      if (data?.length) setVotes((all) => data.reduce((a, x) => putVote(a, x.message_id, x.user_id, x.option, true), all))
+    })
+    const once = msgs.filter((m) => m.view_once && ids.includes(m.id)).map((m) => m.id)
+    if (once.length) sb.from('once_views').select('message_id').in('message_id', once).then(({ data }) => {
+      if (data?.length) setOpened((o) => { const n = { ...o }; for (const x of data) n[x.message_id] = true; return n })
+    })
   }, [msgs])
+  const vote = async (m: Message, o: number) => {
+    const had = (votes[m.id]?.[me.id] || []).includes(o)
+    const drop = m.poll?.multi ? (had ? [o] : []) : votes[m.id]?.[me.id] || []
+    setVotes((all) => { let a = all; for (const d of drop) a = putVote(a, m.id, me.id, d, false); return had ? a : putVote(a, m.id, me.id, o, true) })
+    if (drop.length) await sb.from('poll_votes').delete().eq('message_id', m.id).eq('user_id', me.id).in('option', drop)
+    if (!had) { const { error } = await sb.from('poll_votes').insert({ message_id: m.id, chat_id: chat.id, option: o }); if (error && error.code !== '23505') toast(t('error')) }
+  }
+  const openOnce = async (m: Message) => {
+    const { data, error } = await sb.functions.invoke('once', { body: { id: m.id } })
+    setOpened((o) => ({ ...o, [m.id]: true }))
+    if (error || !data?.url) return toast(t('onceGone'))
+    setOnceView(data.url as string)
+  }
+  const [onceView, setOnceView] = useState('')
   const react = async (m: Message, emoji: string) => {
     const next = reacts[m.id]?.[me.id] === emoji ? null : emoji
     setReacts((all) => setReact(all, m.id, me.id, next))
@@ -509,6 +620,8 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
       (p) => { insert({ ...base(), kind: 'location', body: `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}` }); setReply(null) },
       () => toast(t('locDenied')), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 })
   }
+  const [pollDlg, setPollDlg] = useState(false)
+  const sendPoll = (q: string, poll: Poll) => { setPollDlg(false); setReply(null); stick.current = true; insert({ ...base(), kind: 'poll', body: q, poll }) }
   const sendSticker = async (e: string) => {
     setTray(false); setReply(null)
     await insert({ ...base(), body: e })
@@ -525,7 +638,21 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     else sendFiles(files, false)
   }
   const closePend = () => { pend?.urls.forEach((u) => u && URL.revokeObjectURL(u)); setPend(null) }
-  const sendPend = () => { if (!pend) return; const f = pend.files; closePend(); sendFiles(f, hd) }
+  const [once, setOnce] = useState(false)
+  const sendPend = () => { if (!pend) return; const f = pend.files; closePend(); if (once && f.length === 1 && isPhoto(f[0])) sendOnce(f[0]); else sendFiles(f, hd); setOnce(false) }
+  // A view-once photo goes to the private 'once' bucket, which nobody can read directly.
+  const sendOnce = async (f: File) => {
+    const blob = await (hd ? shrink(f, 4096, 0.92) : shrink(f, 1600)).catch(() => f)
+    const id = uuid()
+    const path = `${chat.id}/${id}.jpg`
+    const m: Message = { ...base(), id, kind: 'image', view_once: true, media_path: path, media_name: f.name, media_size: blob.size }
+    setReply(null); stick.current = true
+    setMsgs((xs) => [...xs, m])
+    const up = await sb.storage.from('once').upload(path, blob, { contentType: 'image/jpeg' })
+    if (up.error) { setMsgs((xs) => xs.map((x) => (x.id === id ? { ...x, pending: false, failed: true } : x))); return }
+    setMsgs((xs) => xs.filter((x) => x.id !== id))
+    await insert(m)
+  }
   const toggleHd = () => setHd((v) => { localStorage.setItem('nuronchat:hd', v ? '0' : '1'); return !v })
 
   const sendFiles = async (files: File[], big: boolean) => {
@@ -635,6 +762,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   }
   const remove = async (m: Message) => {
     setMsgs((xs) => xs.map((x) => (x.id === m.id ? { ...x, deleted: true, body: '' } : x)))
+    if (m.view_once && m.media_path && m.sender_id === me.id) await sb.storage.from('once').remove([m.media_path])
     await sb.from('messages').update({ deleted: true }).eq('id', m.id)
   }
   const copy = async (m: Message) => { try { await navigator.clipboard.writeText(m.body); toast(t('copied')) } catch { /* blocked */ } }
@@ -704,8 +832,8 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   }
   const actionsFor = (m: Message): Action[] => [
     { icon: 'reply', label: t('reply'), run: () => { setReply(m); setEditing(null); input.current?.focus() } },
-    { icon: 'fwd', label: t('forward'), run: () => setFwdMsg(m) },
-    ...(m.body && m.kind !== 'file' && m.kind !== 'call' && m.kind !== 'location' ? [{ icon: 'copy' as const, label: t('copy'), run: () => copy(m) }] : []),
+    ...(m.view_once ? [] : [{ icon: 'fwd' as const, label: t('forward'), run: () => setFwdMsg(m) }]),
+    ...(m.body && m.kind !== 'poll' && m.kind !== 'file' && m.kind !== 'call' && m.kind !== 'location' ? [{ icon: 'copy' as const, label: t('copy'), run: () => copy(m) }] : []),
     ...(canPin ? [{ icon: 'pin' as const, label: pinned === m.id ? t('unpin') : t('pin'), run: () => pin(pinned === m.id ? null : m.id) }] : []),
     ...(m.sender_id === me.id && m.kind === 'text' ? [{ icon: 'edit' as const, label: t('edit'), run: () => { setEditing(m); setReply(null); setText(m.body); input.current?.focus() } }] : []),
     ...(chat.is_group && m.sender_id === me.id ? [{ icon: 'info' as const, label: t('msgInfo'), run: () => setInfoMsg(m) }] : []),
@@ -797,7 +925,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                 onPointerDown={(e) => { if (e.pointerType !== 'mouse') { const { clientX: x, clientY: y } = e; press.current = window.setTimeout(() => openMenu(m, x, y), 450) } }}
                 onPointerUp={() => clearTimeout(press.current)} onPointerMove={() => clearTimeout(press.current)} onPointerCancel={() => clearTimeout(press.current)}>
                 {chat.is_group && !mine && (first ? <button className="avbtn" onClick={() => showPerson(m.sender_id)} aria-label={who(m.sender_id)}><Avatar name={who(m.sender_id)} url={byId.get(m.sender_id || '')?.avatar_url} id={m.sender_id} size={32} /></button> : <span className="av-sp" />)}
-                <div className={`bub${(m.kind === 'image' || m.kind === 'video' || m.kind === 'location') && !m.deleted ? ' pic' : ''}${m.deleted ? ' gone' : ''}${isSticker(m) ? ` sticker n${[...m.body.trim().matchAll(/\p{Extended_Pictographic}/gu)].length}` : ''}`}>
+                <div className={`bub${(m.kind === 'image' || m.kind === 'video' || m.kind === 'location') && !m.deleted && !m.view_once ? ' pic' : ''}${m.kind === 'poll' ? ' wide' : ''}${m.deleted ? ' gone' : ''}${isSticker(m) ? ` sticker n${[...m.body.trim().matchAll(/\p{Extended_Pictographic}/gu)].length}` : ''}`}>
                   {chat.is_group && !mine && first && <b className="from" onClick={() => showPerson(m.sender_id)}>{who(m.sender_id)}</b>}
                   {m.fwd && !m.deleted && <small className="fwd"><Icon n="fwd" size={14} /> {t('fwdFrom', { n: m.fwd })}</small>}
                   {r && !m.deleted && (
@@ -809,7 +937,9 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                   {m.deleted ? <i>{t('deleted')}</i> : (
                     <>
                       {m.link && <LinkCard l={m.link} />}
-                      {(m.kind === 'image' || m.kind === 'file') && <Media m={m} onOpen={setViewer} />}
+                      {m.view_once ? <OnceBox m={m} mine={mine} opened={!!opened[m.id]} onOpen={() => openOnce(m)} />
+                        : (m.kind === 'image' || m.kind === 'file') && <Media m={m} onOpen={setViewer} />}
+                      {m.kind === 'poll' && m.poll && <PollBox m={m} votes={votes[m.id] || {}} me={me.id} names={who} onVote={(o) => vote(m, o)} />}
                       {m.kind === 'voice' && <Voice m={m} />}
                       {m.kind === 'video' && <Video m={m} onPlay={setMovie} />}
                       {m.kind === 'location' && <Place body={m.body} />}
@@ -819,7 +949,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                           <span><b>{callText(m.body, mine, m.media_name === 'video')}</b>{!!m.duration && <small>{fmtDur(m.duration)}</small>}</span>
                         </button>
                       )}
-                      {m.kind !== 'file' && m.kind !== 'voice' && m.kind !== 'call' && m.kind !== 'location' && m.body && <p dir="auto">{search && search.trim().length >= 2 ? <Hi s={m.body} q={search} /> : <Linked s={m.body} users={handles} onUser={showPerson} />}</p>}
+                      {m.kind !== 'file' && m.kind !== 'voice' && m.kind !== 'call' && m.kind !== 'location' && m.kind !== 'poll' && m.body && <p dir="auto">{search && search.trim().length >= 2 ? <Hi s={m.body} q={search} /> : <Linked s={m.body} users={handles} onUser={showPerson} />}</p>}
                     </>
                   )}
                   {!m.deleted && reacts[m.id] && <Chips mine={reacts[m.id][me.id]} all={reacts[m.id]} onTap={(e) => react(m, e)} />}
@@ -878,6 +1008,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
               <input type="file" multiple hidden onChange={(e) => { setAtt(false); attach(e.target.files); e.target.value = '' }} />
             </label>
             <button className="item" onClick={sendLocation}><Icon n="place" /> {t('sendLocation')}</button>
+            <button className="item" onClick={() => { setAtt(false); setPollDlg(true) }}><Icon n="poll" /> {t('poll')}</button>
           </div>
         )}
         {tray && !editing && (
@@ -916,6 +1047,9 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
             <button className={`hd${hd ? ' on' : ''}`} onClick={toggleHd} aria-pressed={hd}>
               <b>HD</b><span>{t(hd ? 'hdOn' : 'hdOff')}</span>
             </button>
+            {pend.files.length === 1 && pend.urls[0] && (
+              <button className={`once-t${once ? ' on' : ''}`} onClick={() => setOnce((v) => !v)} aria-pressed={once} aria-label={t('viewOnce')} title={t('viewOnce')}>1</button>
+            )}
           </div>
           <div className={`sp-pics n${Math.min(pend.files.length, 3)}`}>
             {pend.files.map((f, i) => pend.urls[i]
@@ -986,6 +1120,13 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
         </div>
       )}
 
+      {onceView && (
+        <div className="viewer once-v" onClick={() => setOnceView('')} onContextMenu={(e) => e.preventDefault()}>
+          <img src={onceView} alt="" draggable={false} />
+          <button className="icon" aria-label={t('cancel')}><Icon n="close" /></button>
+        </div>
+      )}
+      {pollDlg && <PollDlg onSend={sendPoll} onClose={() => setPollDlg(false)} />}
       {viewer && (
         <div className="viewer" onClick={() => setViewer('')}>
           <img src={viewer} alt="" />

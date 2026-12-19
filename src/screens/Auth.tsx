@@ -6,7 +6,7 @@ import { Crop } from './Crop'
 // Phone sign-in is for the test numbers only (no SMS provider yet): open the app once with ?phone to show it.
 if (new URLSearchParams(location.search).has('phone')) localStorage.setItem('nuronchat:phone', '1')
 const PHONE = localStorage.getItem('nuronchat:phone') === '1'
-import { configured, loadMe, sb, uploadAvatar, USERNAME, type Profile } from '../sb'
+import { configured, avatarFields, loadMe, sb, uploadAvatar, USERNAME, type Profile } from '../sb'
 import { Avatar, Icon, Logo } from '../ui'
 
 const Langs = () => {
@@ -164,7 +164,7 @@ export const ProfileForm = ({ me, onDone, first }: { me: Profile; onDone?: () =>
   const save = async () => {
     if (!name.trim() || !uOk) return
     setBusy(true); setUErr('')
-    const { error } = await sb.from('profiles').update({ name: name.trim(), bio: bio.trim(), avatar_url: url, username: uname }).eq('id', me.id)
+    const { error } = await sb.from('profiles').update({ name: name.trim(), bio: bio.trim(), ...(await avatarFields(me, url)), username: uname }).eq('id', me.id)
     if (error) { setBusy(false); setUErr(t(error.code === '23505' ? 'userTaken' : 'error')); return }
     await loadMe()
     setBusy(false)

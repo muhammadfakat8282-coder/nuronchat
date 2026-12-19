@@ -89,11 +89,20 @@ Group 'Message info' (long press on my message) lists who has read it (from last
 WhatsApp gaps 1-4 (0021): privacy in Settings (profiles.show_seen: last seen frozen + no presence, and you see nobody's;
 read_receipts: off = chat_members.last_read_at not moved in one-to-one chats, private table read_marks drives unread;
 group_add all/contacts/nobody enforced by can_add() in create_group/add_members, add_members returns how many were skipped).
-Profile photo privacy not done (avatars are public URLs). Chat list long press: pin (chat_members.pinned_at), archive
+Chat list long press: pin (chat_members.pinned_at), archive
 (archived, own list behind an 'Archived' row), mark unread (marked_unread dot); my_chats returns them. @mentions in groups
 (suggestions while typing, highlighted, push v9 lets a mention through a mute). Link previews: Edge Function `preview`
 (verify_jwt on, blocks private addresses) -> messages.link jsonb, card while typing and in the bubble. Gallery on the info
 page: media / links / files tabs.
+Status, polls, view once, photo privacy (0022, 0023): Status tab (screens/Status.tsx, useStatuses in App for the tab dot):
+table statuses (text on a color / photo / video <= 60 s + caption, 24 h, seen by people I share a chat with, not blocked),
+status_views (owner sees who viewed), private bucket 'status'. Embeds need profiles!statuses_user_id_fkey (two paths).
+Polls: kind 'poll', messages.poll {options 2-12, multi}, table poll_votes (realtime, replica identity full), attach menu.
+View once: '1' switch in the photo preview (one photo), messages.view_once, private bucket 'once' with no read policy;
+Edge Function `once` (verify_jwt on) records once_views and returns a 60 s link, once per member; the SW does not cache /once/.
+Profile photo: profiles.photo_vis all/contacts/nobody; 'nobody' keeps avatar_url empty and the address in my_avatar (own only),
+loadMe fills it back for my own screens; find_user hides photos from strangers unless 'all'.
+push v10: poll text; sweep also deletes expired statuses (+files) and view-once files older than 14 days.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.

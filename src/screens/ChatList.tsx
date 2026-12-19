@@ -44,6 +44,7 @@ const preview = (c: ChatRow, me: string) => {
     return t(sysKey(b), { n: '', d: b.startsWith('ttl:') && b !== 'ttl:0' ? t(ttlKey(Number(b.slice(4)))) : '' }).trim()
   }
   if (c.last_kind === 'location') return `📍 ${t('location')}`
+  if (c.last_kind === 'poll') return `📊 ${c.last_body || ''}`
   if (c.last_kind === 'image') return `${t('photo')}${c.last_body ? ': ' + c.last_body : ''}`
   if (c.last_kind === 'video') return `🎬 ${t('video')}${c.last_body ? ': ' + c.last_body : ''}`
   if (c.last_kind === 'voice') return `🎤 ${t('voice')}`

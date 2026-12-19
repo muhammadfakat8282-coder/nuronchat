@@ -6,7 +6,8 @@
 //   POST { action: 'send', id }    (trigger)    notify the other members of the message's chat
 //   POST { action: 'call', id }    (trigger)    ring the person being called
 //   POST { action: 'gcall', id }   (trigger)    ring the other members of a group call
-//   POST { action: 'sweep' }       (pg_cron)    delete expired (disappearing) messages and their files
+//   POST { action: 'sweep' }       (pg_cron)    delete expired (disappearing) messages and statuses and their files,
+//                                               and view-once photos older than 14 days
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -141,7 +142,7 @@ async function handle(req: Request): Promise<Response> {
     let sent = 0
     for (const s of subs ?? []) {
       const w = WORDS[s.lang as string] ?? WORDS.en
-      let text = m.kind === 'call' ? w.missed : m.kind === 'location' ? w.location : m.kind === 'voice' ? w.voice : m.kind === 'video' ? (m.body ? `${w.video}: ${m.body}` : w.video) : m.kind === 'image' ? (m.body ? `${w.photo}: ${m.body}` : w.photo) : m.kind === 'file' ? `${w.file}: ${m.media_name || m.body}` : m.body
+      let text = m.kind === 'call' ? w.missed : m.kind === 'location' ? w.location : m.kind === 'poll' ? `📊 ${m.body}` : m.kind === 'voice' ? w.voice : m.kind === 'video' ? (m.body ? `${w.video}: ${m.body}` : w.video) : m.kind === 'image' ? (m.body ? `${w.photo}: ${m.body}` : w.photo) : m.kind === 'file' ? `${w.file}: ${m.media_name || m.body}` : m.body
       if (text.length > 180) text = text.slice(0, 177) + '…'
       const data = chat?.is_group
         ? { title: chat.title || 'Nuronchat', body: `${who}: ${text}`, chat: m.chat_id, icon: null }
@@ -198,13 +199,37 @@ async function handle(req: Request): Promise<Response> {
 
   if (action === 'sweep') {
     if (req.headers.get('x-hook') !== row.hook) return json({ error: 'forbidden' }, 403)
-    const { data: old } = await db.from('messages').select('id, media_path, thumb').lt('expires_at', new Date().toISOString()).limit(500)
-    if (!old?.length) return json({ ok: true, removed: 0 })
-    const files = old.flatMap((m) => [m.media_path, m.thumb]).filter((x): x is string => !!x)
-    if (files.length) await db.storage.from('media').remove(files)
-    const { error: de } = await db.from('messages').delete().in('id', old.map((m) => m.id))
-    if (de) throw new Error(`sweep: ${de.message}`)
-    return json({ ok: true, removed: old.length, files: files.length })
+    const now = new Date().toISOString()
+    let removed = 0, files = 0
+    const { data: old } = await db.from('messages').select('id, media_path, thumb, view_once').lt('expires_at', now).limit(500)
+    if (old?.length) {
+      const media = old.filter((m) => !m.view_once).flatMap((m) => [m.media_path, m.thumb]).filter((x): x is string => !!x)
+      const once = old.filter((m) => m.view_once && m.media_path).map((m) => m.media_path as string)
+      if (media.length) await db.storage.from('media').remove(media)
+      if (once.length) await db.storage.from('once').remove(once)
+      const { error: de } = await db.from('messages').delete().in('id', old.map((m) => m.id))
+      if (de) throw new Error(`sweep: ${de.message}`)
+      removed += old.length; files += media.length + once.length
+    }
+    // Statuses live 24 hours.
+    const { data: st } = await db.from('statuses').select('id, media_path').lt('expires_at', now).limit(500)
+    if (st?.length) {
+      const sf = st.map((x) => x.media_path).filter((x): x is string => !!x)
+      if (sf.length) await db.storage.from('status').remove(sf)
+      const { error: se } = await db.from('statuses').delete().in('id', st.map((x) => x.id))
+      if (se) throw new Error(`sweep statuses: ${se.message}`)
+      removed += st.length; files += sf.length
+    }
+    // A view-once photo nobody opened in 14 days is gone for good.
+    const { data: once } = await db.from('messages').select('id, media_path').eq('view_once', true).not('media_path', 'is', null)
+      .lt('created_at', new Date(Date.now() - 14 * 86400e3).toISOString()).limit(500)
+    if (once?.length) {
+      await db.storage.from('once').remove(once.map((x) => x.media_path as string))
+      const { error: ue } = await db.from('messages').update({ media_path: null }).in('id', once.map((x) => x.id))
+      if (ue) throw new Error(`sweep once: ${ue.message}`)
+      files += once.length
+    }
+    return json({ ok: true, removed, files })
   }
 
   return json({ error: 'unknown action' }, 400)

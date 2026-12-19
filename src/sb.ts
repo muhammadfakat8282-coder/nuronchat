@@ -10,7 +10,7 @@ export const sb = createClient(SB_URL || 'http://localhost', KEY || 'none', {
 })
 
 export type Profile = { id: string; phone: string | null; username?: string | null; name: string; bio: string; avatar_url: string | null; last_seen: string
-  show_seen?: boolean; read_receipts?: boolean; group_add?: 'all' | 'contacts' | 'nobody' }
+  show_seen?: boolean; read_receipts?: boolean; group_add?: 'all' | 'contacts' | 'nobody'; photo_vis?: 'all' | 'contacts' | 'nobody' }
 export type ChatRow = {
   id: string; is_group: boolean; title: string | null; avatar_url: string | null; last_message_at: string
   peer_id: string | null; peer_name: string | null; peer_avatar: string | null; peer_phone: string | null
@@ -19,12 +19,13 @@ export type ChatRow = {
   unread: number; muted: boolean; pinned_at?: string | null; archived?: boolean; marked_unread?: boolean
 }
 export type Message = {
-  id: string; chat_id: string; sender_id: string | null; kind: 'text' | 'image' | 'file' | 'voice' | 'video' | 'call' | 'system' | 'location'
+  id: string; chat_id: string; sender_id: string | null; kind: 'text' | 'image' | 'file' | 'voice' | 'video' | 'call' | 'system' | 'location' | 'poll'
   body: string; media_path: string | null; media_name: string | null; media_size: number | null; duration?: number | null; fwd?: string | null; thumb?: string | null
   reply_to: string | null; edited_at: string | null; deleted: boolean; created_at: string; expires_at?: string | null
-  link?: LinkInfo | null
+  link?: LinkInfo | null; poll?: Poll | null; view_once?: boolean
   pending?: boolean; failed?: boolean; localUrl?: string; localThumb?: string
 }
+export type Poll = { options: string[]; multi: boolean }
 export type LinkInfo = { url: string; title: string; desc?: string; image?: string; site?: string }
 export type Member = { user_id: string; role: string; last_read_at: string; profiles: Profile }
 
@@ -39,7 +40,33 @@ export const loadMe = async () => {
   const uid = state.session?.user.id
   if (!uid) return set({ me: null })
   const { data } = await sb.from('profiles').select('*').eq('id', uid).maybeSingle()
-  set({ me: data as Profile | null })
+  const me = data as Profile | null
+  // Photo hidden from everyone: profiles.avatar_url is empty, the real address is in my_avatar (only I can read it).
+  if (me?.photo_vis === 'nobody') {
+    const { data: a } = await sb.from('my_avatar').select('url').maybeSingle()
+    me.avatar_url = (a?.url as string | undefined) || null
+  }
+  set({ me })
+}
+
+/** What to write to profiles for my photo, keeping it private when it is hidden from everyone. */
+export const avatarFields = async (me: Profile, url: string | null) => {
+  if (me.photo_vis !== 'nobody') return { avatar_url: url }
+  if (url) await sb.from('my_avatar').upsert({ user_id: me.id, url })
+  else await sb.from('my_avatar').delete().eq('user_id', me.id)
+  return { avatar_url: null }
+}
+/** Who sees my profile photo. */
+export const setPhotoVis = async (me: Profile, vis: 'all' | 'contacts' | 'nobody') => {
+  if (vis === (me.photo_vis || 'all')) return
+  if (vis === 'nobody') {
+    if (me.avatar_url) { const { error } = await sb.from('my_avatar').upsert({ user_id: me.id, url: me.avatar_url }); if (error) throw error }
+    const { error } = await sb.from('profiles').update({ photo_vis: vis, avatar_url: null }).eq('id', me.id); if (error) throw error
+  } else {
+    const { error } = await sb.from('profiles').update({ photo_vis: vis, avatar_url: me.avatar_url }).eq('id', me.id); if (error) throw error
+    if (me.photo_vis === 'nobody') await sb.from('my_avatar').delete().eq('user_id', me.id)
+  }
+  await loadMe()
 }
 
 if (configured) {

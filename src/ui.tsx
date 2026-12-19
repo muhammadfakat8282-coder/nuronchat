@@ -43,6 +43,8 @@ const P = {
   lock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 017 0V11',
   archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
   timer: 'M12 21a8 8 0 100-16 8 8 0 000 16zM12 9v4l2.5 2.5M9.5 2.5h5',
+  status: 'M12 3a9 9 0 016.4 2.6M20.6 9.3a9 9 0 01-1.7 8.6M15 20.5a9 9 0 01-8.6-1.2M3.6 15A9 9 0 015.4 6M12 8.5v7M8.5 12h7',
+  poll: 'M5 20V10M12 20V4M19 20v-7',
   info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5h.01',
 }
 export type IconName = keyof typeof P

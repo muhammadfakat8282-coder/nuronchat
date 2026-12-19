@@ -4,7 +4,7 @@ import { fmtDay, fmtSeen, fmtTime, LANGS, setLang, t, useLang } from '../i18n'
 import { disablePush, enablePush, pushState, refreshPush, type PushState } from '../push'
 import { Crop } from './Crop'
 import { getTheme, setTheme } from '../theme'
-import { handle, loadMe, mediaUrl, sb, seenOk, setBlock, TTLS, ttlKey, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
+import { handle, loadMe, mediaUrl, sb, seenOk, setBlock, setPhotoVis, TTLS, ttlKey, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
 import { Avatar, Confirm, fmtSize, Header, Icon, MuteSheet, toast } from '../ui'
 import { ProfileForm } from './Auth'
 import { chatName } from './ChatList'
@@ -410,6 +410,14 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
             <span className="mute-t">{t('readReceipts')}<small className="muted">{t('receiptsHint')}</small></span>
             <span className={`tgl${me.read_receipts !== false ? ' on' : ''}`} aria-hidden="true" />
           </button>
+          <div className="item"><span className="mute-t">{t('photoVis')}</span></div>
+          <div className="langs">
+            {(['all', 'contacts', 'nobody'] as const).map((x) => (
+              <button key={x} className={(me.photo_vis || 'all') === x ? 'on' : ''} onClick={() => setPhotoVis(me, x).catch(() => toast(t('error')))}>
+                {t(x === 'all' ? 'pEveryone' : x === 'contacts' ? 'pContacts' : 'pNobody')}
+              </button>
+            ))}
+          </div>
           <div className="item"><span className="mute-t">{t('groupAdd')}</span></div>
           <div className="langs">
             {(['all', 'contacts', 'nobody'] as const).map((x) => (
@@ -503,7 +511,7 @@ export const Gallery = ({ chat, me, onClose }: { chat: ChatRow; me: Profile; onC
     ;(async () => {
       const { data: mine } = await sb.from('chat_members').select('cleared_at').eq('chat_id', chat.id).eq('user_id', me.id).maybeSingle()
       let q = sb.from('messages').select('*').eq('chat_id', chat.id).eq('deleted', false).gt('created_at', mine?.cleared_at || '1970-01-01T00:00:00Z')
-      q = tab === 'media' ? q.in('kind', ['image', 'video']) : tab === 'files' ? q.eq('kind', 'file') : q.eq('kind', 'text').ilike('body', '%http%')
+      q = tab === 'media' ? q.in('kind', ['image', 'video']).eq('view_once', false) : tab === 'files' ? q.eq('kind', 'file') : q.eq('kind', 'text').ilike('body', '%http%')
       const { data } = await q.order('created_at', { ascending: false }).limit(300)
       if (on) setItems((data || []) as Message[])
     })()
