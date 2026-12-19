@@ -4,8 +4,8 @@ import { fmtDay, fmtSeen, fmtTime, LANGS, setLang, t, useLang } from '../i18n'
 import { disablePush, enablePush, pushState, refreshPush, type PushState } from '../push'
 import { Crop } from './Crop'
 import { getTheme, setTheme } from '../theme'
-import { handle, sb, setBlock, TTLS, ttlKey, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Profile } from '../sb'
-import { Avatar, Confirm, Header, Icon, MuteSheet, toast } from '../ui'
+import { handle, loadMe, mediaUrl, sb, seenOk, setBlock, TTLS, ttlKey, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
+import { Avatar, Confirm, fmtSize, Header, Icon, MuteSheet, toast } from '../ui'
 import { ProfileForm } from './Auth'
 import { chatName } from './ChatList'
 
@@ -94,6 +94,9 @@ export const NewGroup = ({ chats, onBack, onOpen }: { chats: ChatRow[]; onBack: 
     const { data, error } = await sb.rpc('create_group', { t: title.trim(), members: picked.map((p) => p.id) })
     setBusy(false)
     if (error) return toast(t('error'))
+    // People who do not allow being added (their privacy setting) were left out.
+    const { count } = await sb.from('chat_members').select('user_id', { count: 'exact', head: true }).eq('chat_id', data as string)
+    if (count !== null && count < picked.length + 1) toast(t('cantAdd', { n: picked.length + 1 - count }))
     onOpen(data as string)
   }
   return (
@@ -129,6 +132,7 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
   // Disappearing messages: both people in a direct chat, admins in a group.
   const [ttl, setTtl] = useState<number | null>(null)
   const [ttlAsk, setTtlAsk] = useState(false)
+  const [gallery, setGallery] = useState(false)
   useEffect(() => { sb.from('chats').select('ttl').eq('id', chat.id).single().then(({ data }) => setTtl(data?.ttl ?? null)) }, [chat.id])
   const pickTtl = async (s: number | null) => {
     setTtlAsk(false)
@@ -173,8 +177,9 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
   }
 
   const add = async (p: Found) => {
-    const { error } = await sb.rpc('add_members', { c: chat.id, members: [p.id] })
+    const { data, error } = await sb.rpc('add_members', { c: chat.id, members: [p.id] })
     if (error) return toast(t('error'))
+    if (data) toast(t('cantAdd', { n: data as number }))
     setAdding(false); load()
   }
   const kick = async (uid: string) => { await sb.from('chat_members').delete().eq('chat_id', chat.id).eq('user_id', uid); load() }
@@ -196,6 +201,7 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
   }
 
   const name = chatName(chat)
+  if (gallery) return <Gallery chat={chat} me={me} onClose={() => setGallery(false)} />
   return (
     <section className="panel">
       <Header title={chat.is_group ? t('people') : t('profile')} onBack={onBack} />
@@ -214,7 +220,7 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
           )}
           {admin ? <input className="title-in" value={title} maxLength={64} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} aria-label={t('groupName')} /> : <h2>{name}</h2>}
           <p className="muted">
-            {chat.is_group ? t('members', { n: members.length }) : peerOn ? <span className="acc">{t('online')}</span> : peer ? fmtSeen(new Date(peer.last_seen)) : ''}
+            {chat.is_group ? t('members', { n: members.length }) : peerOn ? <span className="acc">{t('online')}</span> : peer && seenOk(peer) ? fmtSeen(new Date(peer.last_seen)) : ''}
           </p>
         </div>
         {peer && (
@@ -231,6 +237,7 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
             <span className="mute-t">{t('mute')}<small className="muted">{muted ? (until ? t('mutedUntil', { d: `${fmtDay(new Date(until))} ${fmtTime(new Date(until))}` }) : t('mutedOn')) : ''}</small></span>
             <span className={`tgl${muted ? ' on' : ''}`} aria-hidden="true" />
           </button>
+          <button className="item" onClick={() => setGallery(true)}><Icon n="camera" /> <span className="mute-t">{t('gallery')}</span></button>
           {(!chat.is_group || admin) && (
             <button className="item" onClick={() => setTtlAsk(true)}>
               <Icon n="timer" />
@@ -365,6 +372,11 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
     setPBusy(false)
   }
   useEffect(() => { if (push === 'on') refreshPush() }, [lang])
+  const priv = async (p: Partial<Profile>) => {
+    const { error } = await sb.from('profiles').update(p).eq('id', me.id)
+    if (error) return toast(t('error'))
+    await loadMe()
+  }
   return (
     <section className="panel">
       <Header title={t('settings')} onBack={onBack} />
@@ -384,6 +396,25 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
             {(['auto', 'light', 'dark'] as const).map((x) => (
               <button key={x} className={theme === x ? 'on' : ''} onClick={() => { setTheme(x); setTh(x) }}>
                 {t(x === 'auto' ? 'themeAuto' : x === 'light' ? 'themeLight' : 'themeDark')}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="card">
+          <div className="item"><Icon n="lock" /> {t('privacy')}</div>
+          <button className="item" role="switch" aria-checked={me.show_seen !== false} onClick={() => priv({ show_seen: me.show_seen === false, ...(me.show_seen !== false ? { last_seen: '2000-01-01T00:00:00Z' } : {}) })}>
+            <span className="mute-t">{t('seenOnline')}<small className="muted">{t('seenHint')}</small></span>
+            <span className={`tgl${me.show_seen !== false ? ' on' : ''}`} aria-hidden="true" />
+          </button>
+          <button className="item" role="switch" aria-checked={me.read_receipts !== false} onClick={() => priv({ read_receipts: me.read_receipts === false })}>
+            <span className="mute-t">{t('readReceipts')}<small className="muted">{t('receiptsHint')}</small></span>
+            <span className={`tgl${me.read_receipts !== false ? ' on' : ''}`} aria-hidden="true" />
+          </button>
+          <div className="item"><span className="mute-t">{t('groupAdd')}</span></div>
+          <div className="langs">
+            {(['all', 'contacts', 'nobody'] as const).map((x) => (
+              <button key={x} className={(me.group_add || 'all') === x ? 'on' : ''} onClick={() => priv({ group_add: x })}>
+                {t(x === 'all' ? 'pEveryone' : x === 'contacts' ? 'pContacts' : 'pNobody')}
               </button>
             ))}
           </div>
@@ -434,7 +465,7 @@ export const ProfileSheet = ({ p, me, onClose, onOpen }: { p: Profile; me: Profi
       <div className="dlg join" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <button className="avbtn" onClick={() => p.avatar_url && setBig(true)} aria-label={t('photo')}><Avatar name={p.name || handle(p)} url={p.avatar_url} id={p.id} size={96} /></button>
         <h3>{p.name || handle(p)}</h3>
-        <p className="muted">{on ? <span className="acc">{t('online')}</span> : fmtSeen(new Date(p.last_seen))}</p>
+        <p className="muted">{on ? <span className="acc">{t('online')}</span> : seenOk(p) ? fmtSeen(new Date(p.last_seen)) : ''}</p>
         {p.username && <p dir="ltr">@{p.username}</p>}
         {p.phone && <p dir="ltr">+{p.phone}</p>}
         {p.bio && <p dir="auto" className="muted">{p.bio}</p>}
@@ -445,5 +476,78 @@ export const ProfileSheet = ({ p, me, onClose, onOpen }: { p: Profile; me: Profi
       </div>
       {big && p.avatar_url && <PhotoView src={p.avatar_url} onClose={() => setBig(false)} />}
     </div>
+  )
+}
+
+/** A small square of a photo or video in the gallery. */
+const Thumb = ({ m, onOpen }: { m: Message; onOpen: (m: Message, src: string) => void }) => {
+  const [src, setSrc] = useState('')
+  useEffect(() => { const p = m.kind === 'video' ? m.thumb : m.media_path; if (p) mediaUrl(p).then(setSrc).catch(() => {}) }, [m.id])
+  return (
+    <button className="g-th" onClick={async () => { try { onOpen(m, await mediaUrl(m.media_path!)) } catch { toast(t('error')) } }} aria-label={t(m.kind === 'video' ? 'video' : 'photo')}>
+      {src ? <img src={src} alt="" loading="lazy" /> : <span className="img-ph" />}
+      {m.kind === 'video' && <span className="g-play"><Icon n="play" size={18} /></span>}
+    </button>
+  )
+}
+
+/** Everything shared in a chat: photos and videos, links, files. */
+export const Gallery = ({ chat, me, onClose }: { chat: ChatRow; me: Profile; onClose: () => void }) => {
+  const [tab, setTab] = useState<'media' | 'links' | 'files'>('media')
+  const [items, setItems] = useState<Message[] | null>(null)
+  const [photo, setPhoto] = useState('')
+  const [movie, setMovie] = useState('')
+  useEffect(() => {
+    let on = true
+    setItems(null)
+    ;(async () => {
+      const { data: mine } = await sb.from('chat_members').select('cleared_at').eq('chat_id', chat.id).eq('user_id', me.id).maybeSingle()
+      let q = sb.from('messages').select('*').eq('chat_id', chat.id).eq('deleted', false).gt('created_at', mine?.cleared_at || '1970-01-01T00:00:00Z')
+      q = tab === 'media' ? q.in('kind', ['image', 'video']) : tab === 'files' ? q.eq('kind', 'file') : q.eq('kind', 'text').ilike('body', '%http%')
+      const { data } = await q.order('created_at', { ascending: false }).limit(300)
+      if (on) setItems((data || []) as Message[])
+    })()
+    return () => { on = false }
+  }, [tab, chat.id, me.id])
+  const urls = (m: Message) => [...new Set(m.body.match(/https?:\/\/[^\s<]+[^\s<.,:;"')\]!?]/g) || [])]
+  return (
+    <section className="panel gallery">
+      <Header title={t('gallery')} onBack={onClose} />
+      <div className="g-tabs">
+        {(['media', 'links', 'files'] as const).map((x) => (
+          <button key={x} className={tab === x ? 'on' : ''} onClick={() => setTab(x)}>{t(x === 'media' ? 'gMedia' : x === 'links' ? 'gLinks' : 'gFiles')}</button>
+        ))}
+      </div>
+      <div className="g-body">
+        {items === null && <div className="spin" />}
+        {items?.length === 0 && <p className="muted center pad">{t('nothingHere')}</p>}
+        {tab === 'media' && <div className="g-grid">{items?.map((m) => <Thumb key={m.id} m={m} onOpen={(x, src) => (x.kind === 'video' ? setMovie(src) : setPhoto(src))} />)}</div>}
+        {tab === 'links' && items?.flatMap((m) => urls(m).map((u) => (
+          <a key={m.id + u} className="item g-link" href={u} target="_blank" rel="noopener noreferrer">
+            <Icon n="link" />
+            <span className="mute-t"><b className="ell" dir="auto">{m.link?.url === u ? m.link.title : u.replace(/^https?:\/\/(www\.)?/, '')}</b>
+              <small className="muted ell" dir="ltr">{u}</small></span>
+          </a>
+        )))}
+        {tab === 'files' && items?.map((m) => <FileRow key={m.id} m={m} />)}
+      </div>
+      {photo && <PhotoView src={photo} onClose={() => setPhoto('')} />}
+      {movie && (
+        <div className="viewer" onClick={() => setMovie('')}>
+          <video src={movie} controls autoPlay playsInline onClick={(e) => e.stopPropagation()} />
+          <button className="icon" aria-label={t('cancel')}><Icon n="close" /></button>
+        </div>
+      )}
+    </section>
+  )
+}
+const FileRow = ({ m }: { m: Message }) => {
+  const [src, setSrc] = useState('')
+  useEffect(() => { if (m.media_path) mediaUrl(m.media_path).then(setSrc).catch(() => {}) }, [m.id])
+  return (
+    <a className="item" href={src || undefined} target="_blank" rel="noopener noreferrer" download={m.media_name || undefined}>
+      <Icon n="file" />
+      <span className="mute-t"><b className="ell">{m.media_name || t('file')}</b><small className="muted">{m.media_size ? fmtSize(m.media_size) : ''}</small></span>
+    </a>
   )
 }

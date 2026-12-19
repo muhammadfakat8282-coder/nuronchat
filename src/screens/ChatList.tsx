@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fmtShort, t, useLang } from '../i18n'
 import { enablePush, pushState } from '../push'
 import { sb, sysKey, ttlKey, type ChatRow, type Profile } from '../sb'
-import { around, Avatar, Hi, Icon, MuteSheet, Ticks } from '../ui'
+import { around, Avatar, Hi, Icon, MuteSheet, Ticks, toast } from '../ui'
 
 type Found = { id: string; chat_id: string; sender_id: string | null; kind: string; body: string; media_name: string | null; created_at: string }
 
@@ -60,8 +60,21 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
   useLang()
   const [q, setQ] = useState('')
   const [menu, setMenu] = useState(false)
-  // Long press (or right click) on a chat: mute or unmute it.
+  // Long press (or right click) on a chat: pin, archive, mark unread, mute.
+  const [sheet, setSheet] = useState<ChatRow | null>(null)
   const [muteChat, setMuteChat] = useState<ChatRow | null>(null)
+  const [showArch, setShowArch] = useState(false)
+  const setMine = async (c: ChatRow, p: Record<string, unknown>) => {
+    setSheet(null)
+    const { error } = await sb.from('chat_members').update(p).eq('chat_id', c.id).eq('user_id', me.id)
+    if (error) toast(t('error'))
+  }
+  const markRead = async (c: ChatRow) => {
+    setSheet(null)
+    const now = new Date().toISOString()
+    await sb.from('read_marks').upsert({ chat_id: c.id, user_id: me.id, at: now })
+    await setMine(c, c.is_group || me.read_receipts !== false ? { last_read_at: now, marked_unread: false } : { marked_unread: false })
+  }
   const press = useRef(0)
   const held = useRef(false)
   const [ask, setAsk] = useState(() => {
@@ -80,7 +93,12 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
     return () => clearTimeout(id)
   }, [q])
   const byChat = new Map((chats || []).map((c) => [c.id, c]))
-  const list = (chats || []).filter((c) => !q || chatName(c).toLowerCase().includes(q.toLowerCase()) || (c.peer_phone || '').includes(q.replace(/\D/g, '') || '¤'))
+  const matches = (chats || []).filter((c) => !q || chatName(c).toLowerCase().includes(q.toLowerCase()) || (c.peer_phone || '').includes(q.replace(/\D/g, '') || '¤'))
+  // Searching looks everywhere; otherwise archived chats sit in their own list. Pinned chats come first.
+  const arch = (chats || []).filter((c) => c.archived)
+  const inView = q ? matches : matches.filter((c) => !!c.archived === showArch)
+  const list = [...inView.filter((c) => c.pinned_at).sort((a, b) => b.pinned_at!.localeCompare(a.pinned_at!)), ...inView.filter((c) => !c.pinned_at)]
+  useEffect(() => { if (showArch && !arch.length) setShowArch(false) }, [showArch, arch.length])
   return (
     <section className="list">
       <header className="bar">
@@ -112,14 +130,21 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
             <button className="btn" onClick={onNew}>{t('newChat')}</button>
           </div>
         )}
+        {!q && (showArch || arch.length > 0) && (
+          <button className="chat arch-row" onClick={() => setShowArch(!showArch)}>
+            <span className="arch-i"><Icon n={showArch ? 'back' : 'archive'} size={22} /></span>
+            <div className="chat-m"><div className="row between"><b className="ell">{t('archived')}</b>
+              {!showArch && <small>{arch.length}</small>}</div></div>
+          </button>
+        )}
         {list.map((c) => {
           const mine = c.last_sender === me.id && c.last_kind !== 'system'
-          const read = !!c.peer_read_at && c.peer_read_at >= c.last_message_at
+          const read = me.read_receipts !== false && !!c.peer_read_at && c.peer_read_at >= c.last_message_at
           return (
             <button key={c.id} className={`chat${active === c.id ? ' on' : ''}`}
               onClick={() => { if (held.current) { held.current = false; return } onOpen(c.id) }}
-              onContextMenu={(e) => { e.preventDefault(); setMuteChat(c) }}
-              onPointerDown={(e) => { if (e.pointerType !== 'mouse') { held.current = false; press.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(12); setMuteChat(c) }, 500) } }}
+              onContextMenu={(e) => { e.preventDefault(); setSheet(c) }}
+              onPointerDown={(e) => { if (e.pointerType !== 'mouse') { held.current = false; press.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(12); setSheet(c) }, 500) } }}
               onPointerUp={() => clearTimeout(press.current)} onPointerMove={() => clearTimeout(press.current)} onPointerCancel={() => clearTimeout(press.current)}>
               <Avatar name={chatName(c)} url={c.is_group ? c.avatar_url : c.peer_avatar} id={c.is_group ? c.id : c.peer_id} group={c.is_group} showOnline={!c.is_group} />
               <div className="chat-m">
@@ -130,7 +155,9 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
                 <div className="row between">
                   <span className="ell muted" dir="auto">{preview(c, me.id)}</span>
                   {c.muted && <Icon n="bellOff" size={15} />}
-                  {c.unread > 0 && <span className={`badge${c.muted ? ' mute' : ''}`}>{c.unread > 999 ? '999+' : c.unread}</span>}
+                  {c.pinned_at && !showArch && <Icon n="pin" size={15} />}
+                  {c.unread > 0 ? <span className={`badge${c.muted ? ' mute' : ''}`}>{c.unread > 999 ? '999+' : c.unread}</span>
+                    : c.marked_unread && <span className={`badge dot${c.muted ? ' mute' : ''}`} />}
                 </div>
               </div>
             </button>
@@ -163,6 +190,23 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
         )}
         <button className="fab" onClick={() => setMenu(!menu)} aria-label={t('newChat')} aria-expanded={menu}><Icon n={menu ? 'close' : 'edit'} /></button>
       </div>
+      {sheet && (
+        <div className="scrim" onClick={() => setSheet(null)}>
+          <div className="dlg mutes" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <h3 className="ell">{chatName(sheet)}</h3>
+            {!sheet.archived && <button className="item" onClick={() => setMine(sheet, { pinned_at: sheet.pinned_at ? null : new Date().toISOString() })}>
+              <Icon n="pin" /> {t(sheet.pinned_at ? 'unpinChat' : 'pinChat')}</button>}
+            <button className="item" onClick={() => setMine(sheet, sheet.archived ? { archived: false } : { archived: true, pinned_at: null })}>
+              <Icon n="archive" /> {t(sheet.archived ? 'unarchive' : 'archive')}</button>
+            {sheet.unread > 0 || sheet.marked_unread
+              ? <button className="item" onClick={() => markRead(sheet)}><Icon n="check" /> {t('markRead')}</button>
+              : <button className="item" onClick={() => setMine(sheet, { marked_unread: true })}><Icon n="chat" /> {t('markUnread')}</button>}
+            <button className="item" onClick={() => { setMuteChat(sheet); setSheet(null) }}>
+              <Icon n={sheet.muted ? 'bell' : 'bellOff'} /> {t(sheet.muted ? 'unmute' : 'mute')}</button>
+            <div className="row end"><button className="btn ghost" onClick={() => setSheet(null)}>{t('cancel')}</button></div>
+          </div>
+        </div>
+      )}
       {muteChat && <MuteSheet chat={muteChat.id} uid={me.id} muted={muteChat.muted} onClose={() => setMuteChat(null)} />}
     </section>
   )

@@ -9,20 +9,23 @@ export const sb = createClient(SB_URL || 'http://localhost', KEY || 'none', {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'nuronchat:auth' },
 })
 
-export type Profile = { id: string; phone: string | null; username?: string | null; name: string; bio: string; avatar_url: string | null; last_seen: string }
+export type Profile = { id: string; phone: string | null; username?: string | null; name: string; bio: string; avatar_url: string | null; last_seen: string
+  show_seen?: boolean; read_receipts?: boolean; group_add?: 'all' | 'contacts' | 'nobody' }
 export type ChatRow = {
   id: string; is_group: boolean; title: string | null; avatar_url: string | null; last_message_at: string
   peer_id: string | null; peer_name: string | null; peer_avatar: string | null; peer_phone: string | null
   peer_seen: string | null; peer_read_at: string | null
   last_body: string | null; last_kind: string | null; last_sender: string | null; last_deleted: boolean | null
-  unread: number; muted: boolean
+  unread: number; muted: boolean; pinned_at?: string | null; archived?: boolean; marked_unread?: boolean
 }
 export type Message = {
   id: string; chat_id: string; sender_id: string | null; kind: 'text' | 'image' | 'file' | 'voice' | 'video' | 'call' | 'system' | 'location'
   body: string; media_path: string | null; media_name: string | null; media_size: number | null; duration?: number | null; fwd?: string | null; thumb?: string | null
   reply_to: string | null; edited_at: string | null; deleted: boolean; created_at: string; expires_at?: string | null
+  link?: LinkInfo | null
   pending?: boolean; failed?: boolean; localUrl?: string; localThumb?: string
 }
+export type LinkInfo = { url: string; title: string; desc?: string; image?: string; site?: string }
 export type Member = { user_id: string; role: string; last_read_at: string; profiles: Profile }
 
 // Session and own profile, shared by every screen.
@@ -56,7 +59,14 @@ if (configured) {
 // "Online": refresh last_seen while the app is open and visible, and join the presence room.
 export const online = { ids: new Set<string>(), subs: new Set<() => void>() }
 let presence: ReturnType<typeof sb.channel> | null = null
-export const startPresence = (uid: string) => {
+// With "last seen & online" hidden, mine is not sent and nobody else's is shown (as in WhatsApp).
+let hideSeen = false
+/** May I show this person's last seen? */
+export const seenOk = (p?: { show_seen?: boolean } | null) => !hideSeen && !!p && p.show_seen !== false
+export const startPresence = (uid: string, show = true) => {
+  hideSeen = !show
+  online.ids = new Set(); online.subs.forEach((f) => f())
+  if (!show) return () => {}
   const beat = () => { if (document.visibilityState === 'visible') sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', uid).then() }
   beat()
   const iv = setInterval(beat, 60_000)
@@ -76,7 +86,7 @@ export const startPresence = (uid: string) => {
   }
 }
 export const useOnline = (id: string | null | undefined) =>
-  useSyncExternalStore((f) => (online.subs.add(f), () => online.subs.delete(f)), () => !!id && online.ids.has(id))
+  useSyncExternalStore((f) => (online.subs.add(f), () => online.subs.delete(f)), () => !hideSeen && !!id && online.ids.has(id))
 
 // Signed links for chat media. Kept in localStorage for days, so the same link (and the browser's
 // cached copy of the file) is reused after the app is reopened; asked for in batches, not one by one.

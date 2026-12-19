@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fmtDay, fmtSeen, fmtTime, t, useLang } from '../i18n'
-import { mediaUrl, sb, setBlock, shrink, sysKey, ttlKey, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
+import { mediaUrl, sb, seenOk, setBlock, shrink, sysKey, ttlKey, useBlocked, useOnline, type ChatRow, type LinkInfo, type Member, type Message, type Profile } from '../sb'
 import { Avatar, fmtSize, Header, Hi, Icon, Ticks, toast } from '../ui'
 import { callText, startCall } from '../call'
 import { chatName } from './ChatList'
@@ -11,11 +11,41 @@ import { ProfileSheet } from './People'
 const PAGE = 50
 const uuid = () => crypto.randomUUID()
 
-/** Text with clickable links, built from text nodes only. */
-const Linked = ({ s }: { s: string }) => {
-  const parts = s.split(/(https?:\/\/[^\s<]+[^\s<.,:;"')\]!?])/g)
-  return <>{parts.map((p, i) => (i % 2 ? <a key={i} href={p} target="_blank" rel="noopener noreferrer">{p}</a> : <Fragment key={i}>{p}</Fragment>))}</>
+const URL_RE = /https?:\/\/[^\s<]+[^\s<.,:;"')\]!?]/
+/** Text with clickable links and @mentions of chat members, built from text nodes only. */
+const Linked = ({ s, users, onUser }: { s: string; users?: Map<string, string>; onUser?: (id: string) => void }) => {
+  const parts = s.split(/(https?:\/\/[^\s<]+[^\s<.,:;"')\]!?]|@[a-z][a-z0-9_]{3,31})/g)
+  return <>{parts.map((p, i) => {
+    if (!(i % 2)) return <Fragment key={i}>{p}</Fragment>
+    if (p[0] !== '@') return <a key={i} href={p} target="_blank" rel="noopener noreferrer">{p}</a>
+    const id = users?.get(p.slice(1))
+    return id ? <button key={i} className="mention" onClick={() => onUser?.(id)}>{p}</button> : <Fragment key={i}>{p}</Fragment>
+  })}</>
 }
+
+const previews = new Map<string, Promise<LinkInfo | null>>()
+/** A link's title, text and picture, asked from the `preview` function once per address. */
+const getPreview = (url: string) => {
+  let p = previews.get(url)
+  if (!p) {
+    p = sb.functions.invoke('preview', { body: { url } })
+      .then(({ data }) => (data?.title ? { url, title: data.title, desc: data.desc || '', image: data.image || '', site: data.site || '' } : null))
+      .catch(() => null)
+    previews.set(url, p)
+  }
+  return p
+}
+const LinkCard = ({ l, onClose }: { l: LinkInfo; onClose?: () => void }) => (
+  <a className={`lcard${onClose ? ' draft' : ''}`} href={l.url} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (onClose) e.preventDefault() }}>
+    {l.image && <img src={l.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
+    <span className="lc-t">
+      {l.site && <small className="ell">{l.site}</small>}
+      <b dir="auto">{l.title}</b>
+      {l.desc && <span dir="auto">{l.desc}</span>}
+    </span>
+    {onClose && <button className="icon" onClick={(e) => { e.preventDefault(); onClose() }} aria-label="close"><Icon n="close" size={16} /></button>}
+  </a>
+)
 
 const Media = ({ m, onOpen }: { m: Message; onOpen: (src: string) => void }) => {
   const [src, setSrc] = useState(m.localUrl || '')
@@ -228,6 +258,8 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const recRef = useRef<{ mr: MediaRecorder; chunks: Blob[]; stream: MediaStream; at: number; keep: boolean } | null>(null)
 
   const byId = useMemo(() => new Map(members.map((m) => [m.user_id, m.profiles])), [members])
+  // @username -> person, for mentions in groups.
+  const handles = useMemo(() => new Map(members.filter((m) => m.profiles.username).map((m) => [m.profiles.username!, m.user_id])), [members])
   const peer = chat.is_group ? null : members.find((m) => m.user_id !== me.id)
   const peerOnline = useOnline(peer?.user_id)
   const myRole = members.find((m) => m.user_id === me.id)?.role
@@ -316,12 +348,16 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     if (!lastAt || msgs[msgs.length - 1].pending) return
     const mark = () => {
       if (document.visibilityState !== 'visible') return
-      sb.from('chat_members').update({ last_read_at: new Date().toISOString() }).eq('chat_id', chat.id).eq('user_id', me.id).then()
+      const now = new Date().toISOString()
+      // My own marker always; the one others see (blue ticks) only with read receipts on, or in groups.
+      sb.from('read_marks').upsert({ chat_id: chat.id, user_id: me.id, at: now }).then()
+      sb.from('chat_members').update(chat.is_group || me.read_receipts !== false ? { last_read_at: now, marked_unread: false } : { marked_unread: false })
+        .eq('chat_id', chat.id).eq('user_id', me.id).then()
     }
     mark()
     document.addEventListener('visibilitychange', mark)
     return () => document.removeEventListener('visibilitychange', mark)
-  }, [lastAt, chat.id, me.id])
+  }, [lastAt, chat.id, me.id, me.read_receipts])
 
   // Scrolling: stay at the bottom for new messages; keep position when older ones load above.
   useLayoutEffect(() => {
@@ -435,12 +471,35 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
       if (error) toast(t('error'))
       return
     }
-    setText(''); setReply(null)
+    const link = draft && body.includes(draft.url) ? draft : null
+    setText(''); setReply(null); setDraft(null); setNoLink('')
     input.current?.focus()
-    for (let i = 0; i < body.length; i += 4000) await insert({ ...base(), body: body.slice(i, i + 4000) })
+    for (let i = 0; i < body.length; i += 4000) await insert({ ...base(), body: body.slice(i, i + 4000), link: i ? null : link })
   }
 
   const [tray, setTray] = useState(false)
+  // Link preview while typing: the first address in the text; the × hides it for that address.
+  const [draft, setDraft] = useState<LinkInfo | null>(null)
+  const [noLink, setNoLink] = useState('')
+  useEffect(() => {
+    const url = editing ? '' : text.match(URL_RE)?.[0] || ''
+    if (!url || url === noLink) { setDraft(null); return }
+    if (draft?.url === url) return
+    let on = true
+    const id = setTimeout(() => getPreview(url).then((l) => { if (on) setDraft(l) }), 600)
+    return () => { on = false; clearTimeout(id) }
+  }, [text, noLink, editing])
+  // @mentions: typing @ in a group lists the members.
+  const [caret, setCaret] = useState(0)
+  const mq = chat.is_group && !editing ? text.slice(0, caret).match(/(?:^|\s)@([a-z0-9_]*)$/i)?.[1] ?? null : null
+  const sugg = mq === null ? [] : members.filter((x) => x.user_id !== me.id && x.profiles.username
+    && (x.profiles.username.startsWith(mq.toLowerCase()) || x.profiles.name.toLowerCase().includes(mq.toLowerCase()))).slice(0, 6)
+  const mention = (u: string) => {
+    const before = text.slice(0, caret).replace(/@([a-z0-9_]*)$/i, `@${u} `)
+    const next = before + text.slice(caret)
+    setText(next); setCaret(before.length)
+    requestAnimationFrame(() => { const el = input.current; if (el) { el.focus(); el.setSelectionRange(before.length, before.length) } })
+  }
   const [att, setAtt] = useState(false)
   // Location: one reading from the phone's GPS, sent as "lat,lng".
   const sendLocation = () => {
@@ -586,14 +645,14 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   if (typingNames.length && !iBlocked) sub = <span className="acc">{chat.is_group ? t('isTyping', { n: byId.get(typingNames[0])?.name || '…' }) : t('typing')}</span>
   else if (chat.is_group) sub = members.length ? t('members', { n: members.length }) : ''
   else if (peerOnline) sub = <span className="acc">{t('online')}</span>
-  else if (peer) sub = fmtSeen(new Date(peer.profiles.last_seen))
+  else if (peer && seenOk(peer.profiles)) sub = fmtSeen(new Date(peer.profiles.last_seen))
 
   // Disappearing messages leave the screen when their time is up (the server removes them soon after).
   const [clock, setClock] = useState(() => Date.now())
   const expiring = msgs.some((m) => m.expires_at)
   useEffect(() => { if (!expiring) return; const id = setInterval(() => setClock(Date.now()), 20000); return () => clearInterval(id) }, [expiring])
   const shown = expiring ? msgs.filter((m) => !m.expires_at || new Date(m.expires_at).getTime() > clock) : msgs
-  const othersRead = (at: string) => members.some((m) => m.user_id !== me.id && m.last_read_at >= at)
+  const othersRead = (at: string) => (chat.is_group || me.read_receipts !== false) && members.some((m) => m.user_id !== me.id && m.last_read_at >= at)
   const find = (id: string | null) => (id ? msgs.find((x) => x.id === id) || refs.get(id) : undefined)
   // Fetch quoted messages that are older than what is loaded.
   useEffect(() => {
@@ -749,6 +808,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                   )}
                   {m.deleted ? <i>{t('deleted')}</i> : (
                     <>
+                      {m.link && <LinkCard l={m.link} />}
                       {(m.kind === 'image' || m.kind === 'file') && <Media m={m} onOpen={setViewer} />}
                       {m.kind === 'voice' && <Voice m={m} />}
                       {m.kind === 'video' && <Video m={m} onPlay={setMovie} />}
@@ -759,7 +819,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                           <span><b>{callText(m.body, mine, m.media_name === 'video')}</b>{!!m.duration && <small>{fmtDur(m.duration)}</small>}</span>
                         </button>
                       )}
-                      {m.kind !== 'file' && m.kind !== 'voice' && m.kind !== 'call' && m.kind !== 'location' && m.body && <p dir="auto">{search && search.trim().length >= 2 ? <Hi s={m.body} q={search} /> : <Linked s={m.body} />}</p>}
+                      {m.kind !== 'file' && m.kind !== 'voice' && m.kind !== 'call' && m.kind !== 'location' && m.body && <p dir="auto">{search && search.trim().length >= 2 ? <Hi s={m.body} q={search} /> : <Linked s={m.body} users={handles} onUser={showPerson} />}</p>}
                     </>
                   )}
                   {!m.deleted && reacts[m.id] && <Chips mine={reacts[m.id][me.id]} all={reacts[m.id]} onTap={(e) => react(m, e)} />}
@@ -801,6 +861,17 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           </div>
         ) : (
         <>
+        {sugg.length > 0 && (
+          <div className="msugg" role="listbox">
+            {sugg.map((x) => (
+              <button key={x.user_id} className="person" onMouseDown={(e) => e.preventDefault()} onClick={() => mention(x.profiles.username!)}>
+                <Avatar name={x.profiles.name} url={x.profiles.avatar_url} id={x.user_id} size={32} />
+                <b className="ell">{x.profiles.name}</b><small className="muted" dir="ltr">@{x.profiles.username}</small>
+              </button>
+            ))}
+          </div>
+        )}
+        {draft && !editing && text.includes(draft.url) && <LinkCard l={draft} onClose={() => { setNoLink(draft.url); setDraft(null) }} />}
         {att && !editing && (
           <div className="attach">
             <label className="item"><Icon n="file" /> {t('photoVideoFile')}
@@ -822,7 +893,8 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
             <button className={`icon${tray ? ' acc' : ''}`} onClick={() => { setTray((v) => !v); setAtt(false) }} aria-label={t('stickers')} aria-expanded={tray}><Icon n="smile" /></button>
           )}
           <textarea id="composer" ref={input} rows={1} dir="auto" placeholder={t('message')} value={text}
-            onChange={(e) => { setText(e.target.value); grow(e.target); typing() }}
+            onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); grow(e.target); typing() }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files) } }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send() } if (e.key === 'Escape') { setReply(null); setEditing(null) } }} />
           {text.trim() || editing ? (

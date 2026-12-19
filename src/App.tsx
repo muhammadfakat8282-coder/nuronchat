@@ -38,7 +38,7 @@ const Main = ({ me }: { me: Profile }) => {
   const [tab, setTab] = useState<Tab>('chats')
   const [net, setNet] = useState(navigator.onLine)
 
-  useEffect(() => startPresence(me.id), [me.id])
+  useEffect(() => startPresence(me.id, me.show_seen !== false), [me.id, me.show_seen])
   useEffect(() => { loadBlocks() }, [me.id])
   useEffect(() => watchCalls(me.id), [me.id])
   useEffect(() => watchGroupCalls({ id: me.id, name: me.name, avatar: me.avatar_url }), [me.id])
@@ -105,7 +105,7 @@ const Main = ({ me }: { me: Profile }) => {
     go({ k: 'chat', id: data as string })
   }
 
-  const unread = (chats || []).reduce((n, c) => n + (c.muted ? 0 : Number(c.unread)), 0)
+  const unread = (chats || []).reduce((n, c) => n + (c.muted || c.archived ? 0 : Number(c.unread) || (c.marked_unread ? 1 : 0)), 0)
   useEffect(() => { document.title = unread ? `(${unread}) Nuronchat` : 'Nuronchat' }, [unread])
 
   const chat = 'id' in view ? chats?.find((c) => c.id === view.id) : undefined

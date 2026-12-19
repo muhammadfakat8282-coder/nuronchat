@@ -128,9 +128,13 @@ async function handle(req: Request): Promise<Response> {
     const [{ data: chat }, { data: sender }, { data: members }] = await Promise.all([
       db.from('chats').select('is_group, title').eq('id', m.chat_id).single(),
       db.from('profiles').select('name, phone, avatar_url').eq('id', m.sender_id).single(),
-      db.from('chat_members').select('user_id').eq('chat_id', m.chat_id).or(awake()).neq('user_id', m.sender_id),
+      db.from('chat_members').select('user_id, muted, muted_until, profiles(username)').eq('chat_id', m.chat_id).neq('user_id', m.sender_id),
     ])
-    const ids = (members ?? []).map((x) => x.user_id)
+    // Not muted (or the mute ran out), or named with @username in the message.
+    const named = new Set([...(m.kind === 'text' ? m.body.matchAll(/@([a-z][a-z0-9_]{3,31})/g) : [])].map((x) => x[1]))
+    const now = Date.now()
+    const ids = (members ?? []).filter((x) => !x.muted || (x.muted_until && new Date(x.muted_until).getTime() < now)
+      || named.has((x.profiles as unknown as { username: string | null } | null)?.username || '')).map((x) => x.user_id)
     if (!ids.length) return json({ ok: true, sent: 0 })
     const { data: subs } = await db.from('push_subs').select('endpoint, sub, lang').in('user_id', ids)
     const who = sender?.name || (sender?.phone ? '+' + sender.phone : 'Nuronchat')
