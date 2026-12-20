@@ -12,7 +12,7 @@ import { Calls } from './screens/Calls'
 import { Status, useStatuses } from './screens/Status'
 import { Chat } from './screens/Chat'
 import { ChatList, useChats } from './screens/ChatList'
-import { Info, NewChat, NewGroup, Settings } from './screens/People'
+import { Info, NewChat, NewChannel, NewGroup, Settings } from './screens/People'
 import { Avatar, Icon, Logo, toast, Toasts } from './ui'
 
 // An invite link (?join=TOKEN) is kept until the person has signed in, then offered once.
@@ -32,7 +32,7 @@ type Invite = { id: string; title: string | null; avatar_url: string | null; mem
 
 type Tab = 'chats' | 'status' | 'calls' | 'people' | 'settings'
 const TABS: Tab[] = ['chats', 'status', 'calls', 'people', 'settings']
-type View = { k: 'none' } | { k: 'chat'; id: string; at?: string } | { k: 'info'; id: string } | { k: 'new' } | { k: 'group' } | { k: 'settings' }
+type View = { k: 'none' } | { k: 'chat'; id: string; at?: string } | { k: 'info'; id: string } | { k: 'new' } | { k: 'group' } | { k: 'channel' } | { k: 'settings' }
 
 const Main = ({ me }: { me: Profile }) => {
   useLang()
@@ -141,6 +141,7 @@ const Main = ({ me }: { me: Profile }) => {
   if (view.k === 'chat' && chat) pane = <Chat key={chat.id} me={me} chat={chat} chats={chats || []} at={view.at} onOpen={open} onBack={back} onInfo={() => setView({ k: 'info', id: chat.id })} />
   if (view.k === 'info' && chat) pane = <Info key={chat.id} me={me} chat={chat} chats={chats || []} onBack={() => setView({ k: 'chat', id: chat.id })} onLeft={() => { reload(); back() }} onMessage={() => setView({ k: 'chat', id: chat.id })} onOpen={(id) => { reload().then(() => setView({ k: 'chat', id })) }} />
   if (view.k === 'new') pane = <NewChat chats={chats || []} onBack={back} onOpen={(id) => { reload().then(() => setView({ k: 'chat', id })) }} />
+  if (view.k === 'channel') pane = <NewChannel onBack={back} onOpen={(id) => { reload().then(() => setView({ k: 'chat', id })) }} />
   if (view.k === 'group') pane = <NewGroup chats={chats || []} onBack={back} onOpen={(id) => { reload().then(() => setView({ k: 'chat', id })) }} />
   if (view.k === 'settings') pane = <Settings me={me} onBack={back} />
 
@@ -150,7 +151,7 @@ const Main = ({ me }: { me: Profile }) => {
       <div className="side">
         <div className="side-c">
           {tab === 'chats' && <ChatList me={me} chats={chats} active={'id' in view ? view.id : null}
-            onOpen={open} onNew={() => setTab('people')} onGroup={() => go({ k: 'group' })} onSettings={() => setTab('settings')} />}
+            onOpen={open} onNew={() => setTab('people')} onGroup={() => go({ k: 'group' })} onChannel={() => go({ k: 'channel' })} onSettings={() => setTab('settings')} />}
           {tab === 'status' && <Status me={me} st={st} />}
           {tab === 'calls' && <Calls me={me} onOpen={(id) => open(id)} />}
           {tab === 'people' && <NewChat chats={chats || []} onGroup={() => go({ k: 'group' })} onOpen={(id) => open(id)} />}

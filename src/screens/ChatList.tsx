@@ -41,7 +41,7 @@ const preview = (c: ChatRow, me: string) => {
   if (c.last_deleted) return t('deleted')
   if (c.last_kind === 'system') {
     const b = c.last_body || ''
-    return t(sysKey(b), { n: '', d: b.startsWith('ttl:') && b !== 'ttl:0' ? t(ttlKey(Number(b.slice(4)))) : '' }).trim()
+    return t(c.channel && b === 'created' ? 'sysChanCreated' : sysKey(b), { n: '', d: b.startsWith('ttl:') && b !== 'ttl:0' ? t(ttlKey(Number(b.slice(4)))) : '' }).trim()
   }
   if (c.last_kind === 'location') return `📍 ${t('location')}`
   if (c.last_kind === 'poll') return `📊 ${c.last_body || ''}`
@@ -51,12 +51,12 @@ const preview = (c: ChatRow, me: string) => {
   if (c.last_kind === 'call') return `📞 ${callText(c.last_body || '', c.last_sender === me, false)}`
   if (c.last_kind === 'file') return `${t('file')}: ${c.last_body}`
   const s = c.last_body || ''
-  return c.last_sender === me && c.is_group ? `${t('you')}: ${s}` : s
+  return c.last_sender === me && c.is_group && !c.channel ? `${t('you')}: ${s}` : s
 }
 
-export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, onSettings }: {
+export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, onChannel, onSettings }: {
   me: Profile; chats: ChatRow[] | null; active: string | null
-  onOpen: (id: string, at?: string) => void; onNew: () => void; onGroup: () => void; onSettings: () => void
+  onOpen: (id: string, at?: string) => void; onNew: () => void; onGroup: () => void; onChannel: () => void; onSettings: () => void
 }) => {
   useLang()
   const [q, setQ] = useState('')
@@ -192,7 +192,7 @@ export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, on
               <Avatar name={chatName(c)} url={c.is_group ? c.avatar_url : c.peer_avatar} id={c.is_group ? c.id : c.peer_id} group={c.is_group} showOnline={!c.is_group} />
               <div className="chat-m">
                 <div className="row between">
-                  <b className="ell">{chatName(c)}</b>
+                  <b className="ell">{c.channel && <span className="chan-ic"><Icon n="megaphone" size={15} /></span>}{chatName(c)}</b>
                   <small className={c.unread ? 'acc' : ''}>{mine && !c.is_group && <Ticks read={read} />} {fmtShort(new Date(c.last_message_at))}</small>
                 </div>
                 <div className="row between">
@@ -231,6 +231,7 @@ export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, on
           <div className="fab-menu">
             <button onClick={() => { setMenu(false); onNew() }}><Icon n="person" size={20} /> {t('newChat')}</button>
             <button onClick={() => { setMenu(false); onGroup() }}><Icon n="group" size={20} /> {t('newGroup')}</button>
+            <button onClick={() => { setMenu(false); onChannel() }}><Icon n="megaphone" size={20} /> {t('newChannel')}</button>
           </div>
         )}
         <button className="fab" onClick={() => setMenu(!menu)} aria-label={t('newChat')} aria-expanded={menu}><Icon n={menu ? 'close' : 'edit'} /></button>

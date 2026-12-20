@@ -17,6 +17,7 @@ export type ChatRow = {
   peer_seen: string | null; peer_read_at: string | null
   last_body: string | null; last_kind: string | null; last_sender: string | null; last_deleted: boolean | null
   unread: number; muted: boolean; pinned_at?: string | null; archived?: boolean; marked_unread?: boolean; favorite?: boolean
+  channel?: boolean; my_role?: string
 }
 export type Message = {
   id: string; chat_id: string; sender_id: string | null; kind: 'text' | 'image' | 'file' | 'voice' | 'video' | 'call' | 'system' | 'location' | 'poll'

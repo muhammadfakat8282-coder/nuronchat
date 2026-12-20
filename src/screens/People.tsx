@@ -121,6 +121,34 @@ export const NewGroup = ({ chats, onBack, onOpen }: { chats: ChatRow[]; onBack: 
   )
 }
 
+/** A new channel: a name and an optional description; people join through its link. */
+export const NewChannel = ({ onBack, onOpen }: { onBack: () => void; onOpen: (id: string) => void }) => {
+  useLang()
+  const [title, setTitle] = useState('')
+  const [about, setAbout] = useState('')
+  const [busy, setBusy] = useState(false)
+  const create = async () => {
+    if (!title.trim() || busy) return
+    setBusy(true)
+    const { data, error } = await sb.rpc('create_channel', { t: title.trim(), d: about.trim() || null })
+    setBusy(false)
+    if (error) return toast(t('error'))
+    onOpen(data as string)
+  }
+  return (
+    <section className="panel">
+      <Header title={t('newChannel')} onBack={onBack} right={<button className="btn" disabled={!title.trim() || busy} onClick={create}>{t('create')}</button>} />
+      <div className="pad">
+        <div className="chan-intro"><span className="ng-i big"><Icon n="megaphone" size={34} /></span><p className="muted">{t('channelHint')}</p></div>
+        <label className="field"><span>{t('channelName')}</span>
+          <input id="cname" value={title} maxLength={64} onChange={(e) => setTitle(e.target.value)} /></label>
+        <label className="field"><span>{t('channelAbout')}</span>
+          <textarea id="cabout" dir="auto" rows={3} value={about} maxLength={300} onChange={(e) => setAbout(e.target.value)} /></label>
+      </div>
+    </section>
+  )
+}
+
 /** Contact or group details. */
 export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { me: Profile; chat: ChatRow; chats: ChatRow[]; onBack: () => void; onLeft: () => void; onMessage: () => void; onOpen: (id: string) => void }) => {
   const [person, setPerson] = useState<Profile | null>(null)
@@ -136,7 +164,9 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
   const [ttl, setTtl] = useState<number | null>(null)
   const [ttlAsk, setTtlAsk] = useState(false)
   const [gallery, setGallery] = useState(false)
-  useEffect(() => { sb.from('chats').select('ttl').eq('id', chat.id).single().then(({ data }) => setTtl(data?.ttl ?? null)) }, [chat.id])
+  const [about, setAbout] = useState('')
+  useEffect(() => { sb.from('chats').select('ttl, about').eq('id', chat.id).single().then(({ data }) => { setTtl(data?.ttl ?? null); setAbout(data?.about || '') }) }, [chat.id])
+  const saveAbout = async () => { const { error } = await sb.from('chats').update({ about: about.trim() || null }).eq('id', chat.id); if (error) toast(t('error')) }
   const pickTtl = async (s: number | null) => {
     setTtlAsk(false)
     if (s === ttl) return
@@ -166,8 +196,8 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
   // Invite link (admins of groups).
   const [invite, setInvite] = useState<string | null | undefined>(undefined)
   useEffect(() => {
-    if (admin) sb.from('chats').select('invite').eq('id', chat.id).single().then(({ data }) => setInvite(data?.invite ?? null))
-  }, [admin, chat.id])
+    if (admin || chat.channel) sb.from('chats').select('invite').eq('id', chat.id).single().then(({ data }) => setInvite(data?.invite ?? null))
+  }, [admin, chat.id, chat.channel])
   const link = invite ? `${location.origin}${import.meta.env.BASE_URL}?join=${invite}` : ''
   const setLink = async (reset: boolean, off = false) => {
     const { data, error } = await sb.rpc('group_invite', { c: chat.id, reset, off })
@@ -207,7 +237,7 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
   if (gallery) return <Gallery chat={chat} me={me} onClose={() => setGallery(false)} />
   return (
     <section className="panel">
-      <Header title={chat.is_group ? t('people') : t('profile')} onBack={onBack} />
+      <Header title={chat.channel ? t('channel') : chat.is_group ? t('people') : t('profile')} onBack={onBack} />
       <div className="pad">
         <div className="who">
           {admin ? (<>
@@ -223,9 +253,17 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
           )}
           {admin ? <input className="title-in" value={title} maxLength={64} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} aria-label={t('groupName')} /> : <h2>{name}</h2>}
           <p className="muted">
-            {chat.is_group ? t('members', { n: members.length }) : peerOn ? <span className="acc">{t('online')}</span> : peer && seenOk(peer) ? fmtSeen(new Date(peer.last_seen)) : ''}
+            {chat.is_group ? t(chat.channel ? 'subscribers' : 'members', { n: members.length }) : peerOn ? <span className="acc">{t('online')}</span> : peer && seenOk(peer) ? fmtSeen(new Date(peer.last_seen)) : ''}
           </p>
         </div>
+        {chat.channel && (admin || about) && (
+          <div className="card">
+            <div className="kv"><small>{t('channelAbout')}</small>
+              {admin ? <textarea className="about-in" dir="auto" rows={2} value={about} maxLength={300} onChange={(e) => setAbout(e.target.value)} onBlur={saveAbout} />
+                : <span dir="auto">{about}</span>}
+            </div>
+          </div>
+        )}
         {peer && (
           <div className="card">
             {peer.username && <div className="kv"><small>{t('username')}</small><b dir="ltr">@{peer.username}</b></div>}
@@ -265,7 +303,7 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
           {muteAsk && <MuteSheet chat={chat.id} uid={me.id} muted={muted} onClose={() => setMuteAsk(false)}
             onDone={(u) => { setMuted(u !== false); setUntil(u ? u.toISOString() : null) }} />}
         </div>
-        {admin && invite !== undefined && (
+        {(admin || chat.channel) && invite !== undefined && (admin || invite) && (
           <div className="card">
             <div className="item"><Icon n="link" /> {t('inviteLink')}</div>
             {invite ? (
@@ -274,14 +312,14 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
                 <div className="row wrap pad-x">
                   <button className="btn" onClick={shareLink}>{t('share')}</button>
                   <button className="btn ghost" onClick={async () => { try { await navigator.clipboard.writeText(link); toast(t('copied')) } catch { /* blocked */ } }}>{t('copy')}</button>
-                  <button className="btn ghost" onClick={() => setLink(true)}>{t('newLink')}</button>
-                  <button className="btn ghost danger" onClick={() => setLink(false, true)}>{t('linkOff')}</button>
+                  {admin && <button className="btn ghost" onClick={() => setLink(true)}>{t('newLink')}</button>}
+                  {admin && <button className="btn ghost danger" onClick={() => setLink(false, true)}>{t('linkOff')}</button>}
                 </div>
               </>
             ) : <button className="item acc" onClick={() => setLink(false)}><Icon n="plus" /> {t('makeLink')}</button>}
           </div>
         )}
-        {chat.is_group && (
+        {chat.is_group && (!chat.channel || admin) && (
           <div className="card">
             {admin && !adding && <button className="item acc" onClick={() => setAdding(true)}><Icon n="plus" /> {t('addMember')}</button>}
             {adding && (
@@ -316,11 +354,11 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
         {askBlock && peer && <Confirm text={t('blockConfirm', { n: peer.name || handle(peer) })} ok={t('block')} onOk={() => block(true)} onClose={() => setAskBlock(false)} />}
         <div className="card">
           <button className="item danger" onClick={() => setAskClear(true)}><Icon n="trash" /> {t('deleteChat')}</button>
-          {chat.is_group && <button className="item danger" onClick={() => setAsk(true)}><Icon n="logout" /> {t('leaveGroup')}</button>}
+          {chat.is_group && <button className="item danger" onClick={() => setAsk(true)}><Icon n="logout" /> {t(chat.channel ? 'leaveChannel' : 'leaveGroup')}</button>}
         </div>
         {askClear && <Confirm text={t('deleteChatConfirm')} ok={t('del')} onOk={clear} onClose={() => setAskClear(false)} />}
       </div>
-      {ask && <Confirm text={t('leaveConfirm')} ok={t('leaveGroup')} onOk={leave} onClose={() => setAsk(false)} />}
+      {ask && <Confirm text={t('leaveConfirm')} ok={t(chat.channel ? 'leaveChannel' : 'leaveGroup')} onOk={leave} onClose={() => setAsk(false)} />}
       {person && <ProfileSheet p={person} me={me} onClose={() => setPerson(null)} onOpen={onOpen} />}
       {big && <PhotoView src={big} onClose={() => setBig('')} />}
     </section>

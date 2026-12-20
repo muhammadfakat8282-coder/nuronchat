@@ -135,6 +135,13 @@ straight to Face ID (called without a tap, iOS first shows a 'Sign in with passk
 Status viewer gestures: swipe up = viewers sheet (own), swipe down = close, swipe sideways / tap sides = prev/next,
 tapping past the last status stays (only the clock, swipe down or × close). Contacts tab no longer autofocuses the
 search box (only 'New chat' on a desktop does), so the phone keyboard does not jump up.
+Channels (0027): chats.channel + chats.about; create_channel(t, d) RPC (owner, invite link made at once); the messages
+insert policy lets only owner/admins post in a channel; join_invite writes no 'joined' line for channels; my_chats also
+returns favorite, channel, my_role. Guard trigger chats_guard: authenticated may not change is_group / channel /
+created_by / created_at. UI: FAB 'New channel' (NewChannel in People.tsx), megaphone icon in the list, readers get a
+Mute/Unmute bar instead of the composer, no sender names/avatars/calls in channels, subscribers count, everyone sees the
+link (only admins reset/turn it off), members list only for admins.
+Tip: with session_replication_role = replica, ON DELETE CASCADE does not run (it is a trigger): delete parents normally.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.

@@ -783,3 +783,17 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
   animation: lockBob 2.4s ease-in-out infinite }
 .lock-fi.on { animation: pulse 1s infinite }
 .lock-face p { margin: 8px 0 0; font-size: 15px }
+
+/* Channels */
+.chan-bar { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; border-radius: 14px; font-weight: 600; color: var(--acc);
+  background: color-mix(in srgb, var(--acc) 10%, transparent) }
+.chan-ic { display: inline-flex; vertical-align: -2px; margin-inline-end: 4px; color: var(--acc) }
+.chan-intro { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 8px 6px 14px }
+.chan-intro p { margin: 0; font-size: 14px }
+.ng-i.big { width: 72px; height: 72px }
+.about-in { width: 100%; resize: vertical; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit }
+#cabout { resize: vertical }
+
+.chan-intro .ng-i { display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--acc) 14%, transparent); color: var(--acc) }
+.field textarea { width: 100%; border: 1.5px solid var(--line); background: var(--bg); border-radius: 14px; padding: 10px 14px; font: inherit; font-size: 16px; color: var(--ink) }
+.field textarea:focus { border-color: var(--acc); outline: none }

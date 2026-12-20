@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fmtDay, fmtSeen, fmtTime, getLang, t, useLang, type Key } from '../i18n'
 import { mediaUrl, sb, type Poll, seenOk, setBlock, shrink, sysKey, ttlKey, useBlocked, useOnline, type ChatRow, type LinkInfo, type Member, type Message, type Profile } from '../sb'
-import { Avatar, fmtSize, Header, Hi, Icon, Ticks, toast } from '../ui'
+import { Avatar, fmtSize, Header, Hi, Icon, MuteSheet, Ticks, toast } from '../ui'
 import { callText, startCall } from '../call'
 import { chatName } from './ChatList'
 import { MsgMenu, type Action } from './MsgMenu'
@@ -452,7 +452,13 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const peer = chat.is_group ? null : members.find((m) => m.user_id !== me.id)
   const peerOnline = useOnline(peer?.user_id)
   const myRole = members.find((m) => m.user_id === me.id)?.role
-  const canPin = !chat.is_group || myRole === 'owner' || myRole === 'admin'
+  const role = myRole ?? chat.my_role
+  const canPin = !chat.is_group || role === 'owner' || role === 'admin'
+  // A channel: only the owner and admins post, everybody else reads (and can mute it).
+  const canPost = !chat.channel || role === 'owner' || role === 'admin'
+  const [chanMute, setChanMute] = useState<boolean | null>(null)
+  const [chanSheet, setChanSheet] = useState(false)
+  const chanMuted = chanMute ?? chat.muted
   const pin = async (id: string | null) => {
     setPinned(id)
     const { error } = await sb.rpc('pin_message', { c: chat.id, m: id })
@@ -965,7 +971,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const typingNames = Object.keys(typers).filter((id) => id !== me.id)
   let sub: ReactNode = ''
   if (typingNames.length && !iBlocked) sub = <span className="acc">{chat.is_group ? t('isTyping', { n: byId.get(typingNames[0])?.name || '…' }) : t('typing')}</span>
-  else if (chat.is_group) sub = members.length ? t('members', { n: members.length }) : ''
+  else if (chat.is_group) sub = members.length ? t(chat.channel ? 'subscribers' : 'members', { n: members.length }) : ''
   else if (peerOnline) sub = <span className="acc">{t('online')}</span>
   else if (peer && seenOk(peer.profiles)) sub = fmtSeen(new Date(peer.profiles.last_seen))
 
@@ -1043,7 +1049,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     setMenu({ m, node })
   }
   const actionsFor = (m: Message): Action[] => [
-    { icon: 'reply', label: t('reply'), run: () => { setReply(m); setEditing(null); input.current?.focus() } },
+    ...(canPost ? [{ icon: 'reply' as const, label: t('reply'), run: () => { setReply(m); setEditing(null); input.current?.focus() } }] : []),
     ...(m.view_once || m.kind === 'call' ? [] : [{ icon: 'fwd' as const, label: t('forward'), run: () => setFwdMsg(m) }]),
     ...(m.body && m.kind !== 'poll' && m.kind !== 'file' && m.kind !== 'call' && m.kind !== 'location' ? [{ icon: 'copy' as const, label: t('copy'), run: () => copy(m) }] : []),
     ...(canPin ? [{ icon: 'pin' as const, label: pinned === m.id ? t('unpin') : t('pin'), run: () => pin(pinned === m.id ? null : m.id) }] : []),
@@ -1084,7 +1090,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           <Avatar name={name} url={chat.is_group ? chat.avatar_url : chat.peer_avatar} id={chat.is_group ? chat.id : chat.peer_id} size={40} group={chat.is_group} />
           <span className="bar-t"><b className="ell">{ttl && <Icon n="timer" size={15} />}{name}</b><small className="ell">{sub}</small></span>
         </button>
-        {(chat.is_group || (!iBlocked && chat.peer_id)) && <>
+        {((chat.is_group && !chat.channel) || (!iBlocked && chat.peer_id)) && <>
           <button className="icon" onClick={() => call(true)} aria-label={t('videoCall')}><Icon n="vid" /></button>
           <button className="icon" onClick={() => call(false)} aria-label={t('call')}><Icon n="phone" /></button>
         </>}
@@ -1124,7 +1130,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           const newDay = !prev || new Date(prev.created_at).toDateString() !== d.toDateString()
           const day = newDay && <div className="day"><span>{fmtDay(d)}</span></div>
           if (m.kind === 'system') return (
-            <Fragment key={m.id}>{day}<div className="day sys"><span>{sysLine(t(sysKey(m.body), { n: who(m.sender_id), d: m.body.startsWith('ttl:') && m.body !== 'ttl:0' ? t(ttlKey(Number(m.body.slice(4)))) : '' }), m.sender_id === me.id)}</span></div></Fragment>
+            <Fragment key={m.id}>{day}<div className="day sys"><span>{sysLine(t(chat.channel && m.body === 'created' ? 'sysChanCreated' : sysKey(m.body), { n: who(m.sender_id), d: m.body.startsWith('ttl:') && m.body !== 'ttl:0' ? t(ttlKey(Number(m.body.slice(4)))) : '' }), m.sender_id === me.id)}</span></div></Fragment>
           )
           const mine = m.sender_id === me.id
           const first = newDay || !prev || prev.sender_id !== m.sender_id || prev.kind === 'system'
@@ -1136,9 +1142,9 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                 onContextMenu={(e) => { e.preventDefault(); openMenu(m, e.clientX, e.clientY) }}
                 onPointerDown={(e) => { if (e.pointerType !== 'mouse') { const { clientX: x, clientY: y } = e; press.current = window.setTimeout(() => openMenu(m, x, y), 450) } }}
                 onPointerUp={() => clearTimeout(press.current)} onPointerMove={() => clearTimeout(press.current)} onPointerCancel={() => clearTimeout(press.current)}>
-                {chat.is_group && !mine && (first ? <button className="avbtn" onClick={() => showPerson(m.sender_id)} aria-label={who(m.sender_id)}><Avatar name={who(m.sender_id)} url={byId.get(m.sender_id || '')?.avatar_url} id={m.sender_id} size={32} /></button> : <span className="av-sp" />)}
+                {chat.is_group && !chat.channel && !mine && (first ? <button className="avbtn" onClick={() => showPerson(m.sender_id)} aria-label={who(m.sender_id)}><Avatar name={who(m.sender_id)} url={byId.get(m.sender_id || '')?.avatar_url} id={m.sender_id} size={32} /></button> : <span className="av-sp" />)}
                 <div className={`bub${(m.kind === 'image' || m.kind === 'video' || m.kind === 'location') && !m.deleted && !m.view_once ? ' pic' : ''}${m.kind === 'poll' ? ' wide' : ''}${m.deleted ? ' gone' : ''}${isSticker(m) ? ` sticker n${[...m.body.trim().matchAll(/\p{Extended_Pictographic}/gu)].length}` : ''}`}>
-                  {chat.is_group && !mine && first && <b className="from" onClick={() => showPerson(m.sender_id)}>{who(m.sender_id)}</b>}
+                  {chat.is_group && !chat.channel && !mine && first && <b className="from" onClick={() => showPerson(m.sender_id)}>{who(m.sender_id)}</b>}
                   {m.fwd && !m.deleted && <small className="fwd"><Icon n="fwd" size={14} /> {t('fwdFrom', { n: m.fwd })}</small>}
                   {r && !m.deleted && (
                     <button className="quote" onClick={() => jump(r.id)}>
@@ -1188,7 +1194,11 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
             <button className="icon" onClick={() => { setReply(null); if (editing) { setEditing(null); setText('') } }} aria-label={t('cancel')}><Icon n="close" size={18} /></button>
           </div>
         )}
-        {iBlocked ? (
+        {!canPost ? (
+          <button className="chan-bar" onClick={() => setChanSheet(true)}>
+            <Icon n={chanMuted ? 'bell' : 'bellOff'} size={20} /> {t(chanMuted ? 'unmute' : 'mute')}
+          </button>
+        ) : iBlocked ? (
           <div className="row blocked">
             <span className="muted">{t('youBlocked')}</span>
             <button className="btn ghost" onClick={() => chat.peer_id && setBlock(chat.peer_id, false).catch(() => toast(t('error')))}>{t('unblock')}</button>
@@ -1359,6 +1369,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           <button className="icon" aria-label={t('cancel')}><Icon n="close" /></button>
         </div>
       )}
+      {chanSheet && <MuteSheet chat={chat.id} uid={me.id} muted={chanMuted} onDone={(u) => setChanMute(u !== false)} onClose={() => setChanSheet(false)} />}
       {pollDlg && <PollDlg onSend={sendPoll} onClose={() => setPollDlg(false)} />}
       {schedDlg !== null && <SchedDlg text={schedDlg} onSave={saveSched} onClose={() => setSchedDlg(null)} />}
       {schedList && (
