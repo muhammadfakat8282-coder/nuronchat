@@ -27,10 +27,17 @@ export const CallScreen = () => {
     : c.phase === 'connecting' ? t('connecting')
     : c.dir === 'in' ? t(c.video ? 'incomingVideo' : 'incomingCall') : t('ringing')
 
+  // Minimised: the pill on top, and the other side keeps playing (sound always; the picture in a small window).
+  // Without this element the call went silent and frozen while you looked at a chat.
   if (small && c.phase !== 'ended') return (
-    <button className="callpill" onClick={() => setSmall(false)}>
-      <Icon n={c.video ? 'vid' : 'phone'} size={18} /> <b className="ell">{c.peer.name}</b> <span>{status}</span>
-    </button>
+    <>
+      <button className="callpill" onClick={() => setSmall(false)}>
+        <Icon n={c.video ? 'vid' : 'phone'} size={18} /> <b className="ell">{c.peer.name}</b> <span>{status}</span>
+      </button>
+      <button className={remoteVideo ? 'callmini' : 'call-keep'} onClick={() => setSmall(false)} aria-label={c.peer.name} tabIndex={remoteVideo ? 0 : -1}>
+        <Vid s={c.remote} className="" />
+      </button>
+    </>
   )
 
   return (

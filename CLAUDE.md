@@ -163,6 +163,8 @@ sound, white progress ring. src/audio.ts holds the shared rules (one voice/round
 Photo editor (screens/PhotoEdit.tsx): pencil in the send preview (one photo) or tap a photo (several). Crop (corner/edge
 drag, move, rotate 90, reset), draw (8 colours, 3 sizes), text (colour, size slider, background, drag to move, tap to edit,
 empty = delete), undo. Kept in the pixels of the rotated photo (max 3200 px); saved as JPEG q.93 and replaces the file.
+Minimised calls: the pill used to unmount the remote <video> (sound and picture stopped). Now a 1:1 video call keeps a
+small window (.callmini, tap = back to full), audio calls and group calls keep hidden elements (.call-keep) playing.
 Tip: with session_replication_role = replica, ON DELETE CASCADE does not run (it is a trigger): delete parents normally.
 Buttons: no text selection / iOS callout, touch-action manipulation (End call showed 'Copy' instead of pressing); .callv too.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.

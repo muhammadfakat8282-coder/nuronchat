@@ -39,10 +39,14 @@ export const GroupCallScreen = ({ me }: { me: { id: string; name: string; avatar
     : c.phase === 'joining' ? t('connecting')
     : !others.length ? t('gcallWaiting') : clock(Date.now() - (c.since || Date.now()))
 
+  // Minimised: everyone's sound keeps playing from hidden elements (they used to go silent).
   if (small && c.phase !== 'ended' && c.phase !== 'ringing') return (
-    <button className="callpill" onClick={() => setSmall(false)}>
-      <Icon n={c.video ? 'vid' : 'phone'} size={18} /> <b className="ell">{c.title}</b> <span>{status}</span>
-    </button>
+    <>
+      <button className="callpill" onClick={() => setSmall(false)}>
+        <Icon n={c.video ? 'vid' : 'phone'} size={18} /> <b className="ell">{c.title}</b> <span>{status}</span>
+      </button>
+      <div className="call-keep" aria-hidden="true">{others.map((p) => <Vid key={p.id} s={p.stream} className="" />)}</div>
+    </>
   )
 
   const self: Member = { id: me.id, name: me.name, avatar: me.avatar_url, stream: c.local, camOff: c.camOff, muted: c.muted, state: 'live' }
