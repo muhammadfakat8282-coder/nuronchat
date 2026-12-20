@@ -24,7 +24,7 @@
 html, body, #root { height: 100% }
 body { margin: 0; background: var(--bg); color: var(--ink); font-size: 16px; line-height: 1.45; overflow: hidden; -webkit-tap-highlight-color: transparent }
 button, input, select, textarea { font: inherit; color: inherit }
-button { background: none; border: 0; padding: 0; cursor: pointer }
+button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
 button:disabled { cursor: default; opacity: .5 }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px }
 h1, h2, h3 { margin: 0; line-height: 1.1 }
@@ -324,6 +324,8 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .callmsg.bad .ci { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red) }
 .callmsg b { display: block; font-weight: 600; font-size: 15px }
 .callmsg small { color: var(--mut); font-size: 13px; font-variant-numeric: tabular-nums }
+/* iPhone: a press on a call button picked the label text and showed 'Copy' instead of pressing it. */
+.callv, .callv * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
 .callv { position: fixed; inset: 0; z-index: 60; background: radial-gradient(circle at 50% 30%, #1d3557, #0b1220 70%); color: #fff; display: flex; flex-direction: column; overflow: hidden }
 .callv .remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000 }
 .callv .hide { opacity: 0; pointer-events: none; width: 1px !important; height: 1px !important }
