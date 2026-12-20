@@ -130,6 +130,9 @@ App lock (src/lock.ts, screens/Lock.tsx): 4-digit passcode kept on this device (
 optional Face ID / fingerprint through a WebAuthn platform passkey (only used as a local "is it you?"), lock after
 immediately / 1 min (default) / 15 min / 1 h away; 5 wrong tries = 30 s wait; forgot = sign out (clears the lock).
 Calls still ring over the lock screen (z-index 55 < call screens).
+Status viewer gestures: swipe up = viewers sheet (own), swipe down = close, swipe sideways / tap sides = prev/next,
+tapping past the last status stays (only the clock, swipe down or × close). Contacts tab no longer autofocuses the
+search box (only 'New chat' on a desktop does), so the phone keyboard does not jump up.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.

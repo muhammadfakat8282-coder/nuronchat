@@ -767,3 +767,13 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .pin-keys .pin-x { background: none; color: var(--mut) }
 .pin-keys .pin-x:disabled { opacity: .3 }
 @media (max-height: 640px) { .pin-keys { grid-template-columns: repeat(3, 64px); gap: 10px 18px } .pin-keys button { width: 64px; height: 64px; font-size: 26px } .lock-logo { display: none } }
+
+/* Status viewer: swipe up for viewers, swipe down to close */
+.sbody { transition: transform .25s var(--ease) }
+.sbody:active { transition: none }
+.sseen-up { display: inline-grid; animation: lockBob 1.4s ease-in-out infinite }
+.swho-scrim { position: absolute; inset: 0; background: #0006; animation: fade .2s }
+.swho { animation: sheetUp .3s var(--slide); box-shadow: 0 -10px 30px #0005 }
+.swho-h { display: block; width: 100%; padding: 2px 0 8px }
+.swho-h i { display: block; width: 40px; height: 5px; margin: 0 auto; border-radius: 3px; background: var(--line) }
+.swho-t { display: flex; align-items: center; gap: 8px; margin: 0 8px 6px; font-size: 15px; color: var(--mut) }

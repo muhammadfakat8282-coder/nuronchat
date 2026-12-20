@@ -211,6 +211,8 @@ const Viewer = ({ me, groups, start, st, onClose }: { me: Profile; groups: Group
     else if (gi < groups.length - 1) { setGi(gi + 1); setIi(0) }
     else onClose()
   }
+  // Tapping at the very end stays on the last status (only the clock, swipe down or × close it).
+  const tapNext = () => { if (ii < g.items.length - 1 || gi < groups.length - 1) next() }
   const prev = () => {
     if (ii > 0) setIi(ii - 1)
     else if (gi > 0) { setGi(gi - 1); setIi(groups[gi - 1].items.length - 1) }
@@ -254,14 +256,31 @@ const Viewer = ({ me, groups, start, st, onClose }: { me: Profile; groups: Group
     return () => removeEventListener('keydown', key)
   })
 
-  const down = useRef(0)
+  const down = useRef({ at: 0, x: 0, y: 0 })
+  const body = useRef<HTMLDivElement>(null)
   if (!s) return null
   const rtl = document.documentElement.dir === 'rtl'
-  const tap = (e: React.PointerEvent) => {
+  // Swipe up: who viewed (my own) · swipe down: close · quick tap: previous / next · hold: pause.
+  const press = (e: React.PointerEvent) => { e.currentTarget.setPointerCapture?.(e.pointerId); down.current = { at: Date.now(), x: e.clientX, y: e.clientY }; setHold(true) }
+  const drag = (e: React.PointerEvent) => {
+    if (!down.current.at || !body.current) return
+    const dy = e.clientY - down.current.y
+    body.current.style.transform = dy > 0 ? `translateY(${dy * 0.6}px) scale(${1 - Math.min(dy, 300) / 1500})` : `translateY(${Math.max(dy, -120) * 0.25}px)`
+  }
+  const release = (e: React.PointerEvent) => {
+    const d = down.current
+    down.current = { at: 0, x: 0, y: 0 }
     setHold(false)
-    if (Date.now() - down.current > 300) return
+    if (body.current) body.current.style.transform = ''
+    if (!d.at) return
+    const dx = e.clientX - d.x, dy = e.clientY - d.y
+    if (dy < -50 && Math.abs(dy) > Math.abs(dx)) { if (own) setList(true); return }
+    if (dy > 80 && Math.abs(dy) > Math.abs(dx)) { onClose(); return }
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) { if ((dx < 0) !== rtl) tapNext(); else prev(); return }
+    if (Date.now() - d.at > 300 || Math.hypot(dx, dy) > 12) return
+    if (list) { setList(false); return }
     const left = e.clientX < window.innerWidth / 3
-    if (left !== rtl) prev(); else next()
+    if (left !== rtl) prev(); else tapNext()
   }
   const del = async () => {
     const { error } = await sb.from('statuses').delete().eq('id', s.id)
@@ -279,7 +298,8 @@ const Viewer = ({ me, groups, start, st, onClose }: { me: Profile; groups: Group
         {own && <button className="icon" onClick={del} aria-label={t('deleteStatus')}><Icon n="trash" /></button>}
         <button className="icon" onClick={onClose} aria-label={t('cancel')}><Icon n="close" /></button>
       </div>
-      <div className="sbody" onPointerDown={() => { down.current = Date.now(); setHold(true) }} onPointerUp={tap} onPointerCancel={() => setHold(false)} onContextMenu={(e) => e.preventDefault()}>
+      <div className="sbody" ref={body} onPointerDown={press} onPointerMove={drag} onPointerUp={release}
+        onPointerCancel={() => { down.current = { at: 0, x: 0, y: 0 }; setHold(false); if (body.current) body.current.style.transform = '' }} onContextMenu={(e) => e.preventDefault()}>
         {s.kind === 'text' && <p className="stext" dir="auto">{s.body}</p>}
         {s.kind === 'image' && src && <img src={src} alt="" draggable={false} />}
         {s.kind === 'video' && src && <video ref={vid} src={src} playsInline />}
@@ -288,11 +308,14 @@ const Viewer = ({ me, groups, start, st, onClose }: { me: Profile; groups: Group
       </div>
       {own && (
         <button className="sseen" onClick={() => setList((v) => !v)}>
-          <Icon n="up" size={18} /> {who === null ? '…' : t('viewers', { n: who.length })}
+          <span className="sseen-up"><Icon n="up" size={18} /></span> {who === null ? '…' : t('viewers', { n: who.length })}
         </button>
       )}
+      {own && list && <div className="swho-scrim" onClick={() => setList(false)} />}
       {own && list && (
         <div className="swho" onClick={(e) => e.stopPropagation()}>
+          <button className="swho-h" onClick={() => setList(false)} aria-label={t('cancel')}><i /></button>
+          <h4 className="swho-t"><Icon n="eye" size={18} /> {who === null ? '…' : t('viewers', { n: who.length })}</h4>
           {!who?.length && <p className="muted center">{t('noViewers')}</p>}
           {who?.map((v) => v.profiles && (
             <div key={v.viewer_id} className="chat">

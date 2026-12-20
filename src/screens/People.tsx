@@ -15,7 +15,7 @@ import { chatName } from './ChatList'
 type Found = { id: string; name: string; avatar_url: string | null; phone: string | null; username?: string | null }
 
 /** Phone number box with a country picker that looks a person up. */
-const Lookup = ({ onFound }: { onFound: (p: Found) => void | Promise<void> }) => {
+const Lookup = ({ onFound, focus = false }: { onFound: (p: Found) => void | Promise<void>; focus?: boolean }) => {
   const [country, setCountry] = useState<Country>(guessCountry)
   const [num, setNum] = useState('')
   const [busy, setBusy] = useState(false)
@@ -42,7 +42,7 @@ const Lookup = ({ onFound }: { onFound: (p: Found) => void | Promise<void> }) =>
               {COUNTRIES.map((c) => <option key={c.iso} value={c.iso}>{flag(c.iso)} +{c.code}</option>)}
             </select>
           )}
-          <input id="lookup" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus value={num} onChange={(e) => { setNum(e.target.value); setMiss(false) }} placeholder="@username · 90 123 4567" />
+          <input id="lookup" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus={focus} value={num} onChange={(e) => { setNum(e.target.value); setMiss(false) }} placeholder="@username · 90 123 4567" />
           <button className="btn" disabled={busy || !can}>{busy ? '…' : t('find')}</button>
         </div>
       </label>
@@ -75,7 +75,7 @@ export const NewChat = ({ chats, onBack, onOpen, onGroup }: { chats: ChatRow[]; 
     <section className="panel">
       <Header title={onBack ? t('newChat') : t('contacts')} onBack={onBack} />
       <div className="pad">
-        <Lookup onFound={open} />
+        <Lookup onFound={open} focus={!!onBack && matchMedia('(pointer:fine)').matches} />
         {onGroup && <button className="person tap newgroup" onClick={onGroup}><span className="ng-i"><Icon n="group" /></span><b>{t('newGroup')}</b></button>}
         {ppl.length > 0 && <h3>{t('people')}</h3>}
         {ppl.map((p) => <Person key={p.id} p={p} onClick={() => open(p)} />)}
