@@ -632,7 +632,6 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .sendb.on { animation: popIn .25s var(--spring) }
 .tgl::after { transition: inset-inline-start .28s var(--spring) }
 .tgl { transition: background .25s }
-.tabbar button.on .tb-i { animation: tbOn .38s var(--spring) }
 
 /* Screens: on phones a chat slides in over the list; tabs and panes fade in. */
 .side-c > * { animation: tabIn .28s var(--ease) }
@@ -666,3 +665,21 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .fchips button:active { transform: scale(.95) }
 @media (hover: hover) { .swipe > .chat:hover { background: color-mix(in srgb, var(--card) 100%, var(--side)) } }
 .swipe > .chat:active { background: color-mix(in srgb, var(--ink) 6%, var(--side)) }
+
+/* Floating glass tab bar: a frosted pill over the list; a lens slides to the open tab. */
+.side { position: relative }
+.tabbar { position: absolute; z-index: 8; inset-inline: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); padding: 5px; border: 0; border-radius: 30px;
+  background: color-mix(in srgb, var(--side) 62%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
+  box-shadow: 0 10px 34px light-dark(#0f172a26, #0009), 0 1px 3px light-dark(#0f172a14, #0006), inset 0 0 0 1px light-dark(#ffffffb3, #ffffff1f), inset 0 1px 0 light-dark(#fff, #ffffff2e) }
+.tabbar button { position: relative; z-index: 1; min-height: 54px; border-radius: 25px; gap: 1px }
+.tabbar .tb-i { width: auto; height: 28px; background: none !important }
+.tabbar button.on .tb-i .ic { animation: popIn .4s var(--spring) }
+.tabbar button small { font-size: 10.5px }
+.tb-ind { position: absolute; z-index: 0; top: 5px; bottom: 5px; inset-inline-start: 5px; width: calc((100% - 10px) / 5); border-radius: 25px;
+  background: color-mix(in srgb, var(--acc) 15%, light-dark(#ffffffcc, #ffffff14)); box-shadow: inset 0 0 0 1px light-dark(#ffffff, #ffffff1a), 0 2px 10px light-dark(#0f172a14, #0004);
+  transform: translateX(calc(var(--i) * 100%)); transition: transform .5s cubic-bezier(.34, 1.25, .5, 1) }
+[dir='rtl'] .tb-ind { transform: translateX(calc(var(--i) * -100%)) }
+.tabbar button:active .tb-i { transform: scale(.9) }
+/* The lists scroll under the bar: room at the bottom, the new-chat button sits above it. */
+.side .rows, .side .panel > .pad { padding-bottom: calc(100px + env(safe-area-inset-bottom)) }
+.side .fab-wrap { bottom: calc(92px + env(safe-area-inset-bottom)) }

@@ -30,6 +30,7 @@ const USER = 'nuronchat:u'
 type Invite = { id: string; title: string | null; avatar_url: string | null; members: number; joined: boolean }
 
 type Tab = 'chats' | 'status' | 'calls' | 'people' | 'settings'
+const TABS: Tab[] = ['chats', 'status', 'calls', 'people', 'settings']
 type View = { k: 'none' } | { k: 'chat'; id: string; at?: string } | { k: 'info'; id: string } | { k: 'new' } | { k: 'group' } | { k: 'settings' }
 
 const Main = ({ me }: { me: Profile }) => {
@@ -154,7 +155,8 @@ const Main = ({ me }: { me: Profile }) => {
           {tab === 'people' && <NewChat chats={chats || []} onGroup={() => go({ k: 'group' })} onOpen={(id) => open(id)} />}
           {tab === 'settings' && <Settings me={me} />}
         </div>
-        <nav className="tabbar" aria-label="Nuronchat">
+        <nav className="tabbar" aria-label="Nuronchat" style={{ ['--i' as string]: TABS.indexOf(tab) }}>
+          <span className="tb-ind" aria-hidden="true" />
           {([['chats', 'chat', t('chats')], ['status', 'status', t('status')], ['calls', 'phone', t('calls')], ['people', 'person', t('contacts')], ['settings', 'gear', t('settings')]] as const).map(([k, ic, label]) => (
             <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>
               <span className="tb-i"><Icon n={ic} size={24} />{k === 'chats' && unread > 0 && <i className="tb-badge">{unread > 99 ? '99+' : unread}</i>}{k === 'status' && st.unseen && <i className="tb-badge dot" />}</span>

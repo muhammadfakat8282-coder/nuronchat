@@ -112,6 +112,8 @@ name "pop" was defined twice (stickers now "stk"). prefers-reduced-motion turns 
 Swipe rows (SwipeRow in ui.tsx, iOS/WhatsApp style): pull toward the end side for More / Delete (for me) / Archive,
 the other way for Read-Unread / Pin; a long pull runs the outermost action; one row open at a time, scroll closes it.
 Filter chips All / Unread / Groups above the chat list.
+Floating glass tab bar: .tabbar is an absolute pill over the side column (backdrop blur), a .tb-ind lens slides to
+the active tab via --i (TABS index in App.tsx, mirrored in RTL); lists/panels get bottom padding, FAB sits above it.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
