@@ -147,11 +147,11 @@ if (typeof document !== 'undefined') {
 }
 let speed = Number(localStorage.getItem('nuronchat:rate')) || 1
 
-/** iPhone: while the mic is open Safari is in record mode and the next sound can come out silent (or from the
- *  earpiece). Safari 16.4+ lets us say which mode we want; older browsers ignore it. */
-const audioMode = (type: 'play-and-record' | 'playback' | 'auto') => {
+/** iPhone: record mode while the mic is open, back to normal ('auto') as soon as recording stops.
+ *  Never switch it at the moment of playing: a switch interrupts the sound that is just starting. */
+const audioMode = (type: 'play-and-record' | 'auto') => {
   const as = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
-  if (as) try { as.type = type } catch { /* not allowed */ }
+  if (as && as.type !== type) try { as.type = type } catch { /* not allowed */ }
 }
 
 /** Voice notes are small, so the whole file is fetched once it scrolls near and played from memory: no range
@@ -197,12 +197,14 @@ const Voice = ({ m }: { m: Message }) => {
     if (!el) return
     if (!el.paused) return el.pause()
     if (playing && playing !== el) playing.pause()
-    playing = el; audioMode('playback')
+    playing = el
     // A spot picked before the file had loaded: go there now.
     if (pos > 0 && Math.abs(el.currentTime - pos) > 0.3) try { el.currentTime = pos } catch { /* not yet */ }
     el.playbackRate = speed; setRate(speed)
     // A first play() can fail on iPhone (file not loaded yet, audio still in record mode): load and try once more.
-    el.play().catch(() => { el.load(); el.playbackRate = speed; el.play().catch(() => {}) })
+    // If iPhone is not ready yet, wait until it can play and start then. No load(): it would drop the tap's
+    // permission to play, and the second try would be blocked (that was the 'first tap silent' bug).
+    el.play().catch(() => { if (playing === el) el.addEventListener('canplay', () => { if (playing === el && el.paused) el.play().catch(() => {}) }, { once: true }) })
   }
   const faster = () => {
     speed = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1

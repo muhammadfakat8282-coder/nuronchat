@@ -126,8 +126,9 @@ API) which turns due rows into normal text messages (still a member, not blocked
 send, or attach menu 'Schedule'; bar above the composer lists them (send now / delete).
 Voice quality: mono, echo/noise/gain on, 64 kbps Opus (webm) or 96 kbps AAC (mp4, iPhone); 32 kbps AAC sounded bad.
 Live rec wave (RecWave): reads the analyser every frame, bars glide by sub-pixel shift, colour/size cached (no per-frame getComputedStyle).
-First play silent on iPhone (still in record mode after the mic): navigator.audioSession.type = 'play-and-record' while
-recording, 'auto' after, 'playback' on play; a failed play() does load() and tries once more.
+First play silent on iPhone: audioSession.type = 'play-and-record' while recording, 'auto' after (only set when it
+differs). Do NOT switch it on play (a switch interrupts the sound just starting: likely the 'first tap silent' cause),
+and do not load() after a failed play() (drops the tap's permission); wait for 'canplay' and play again instead.
 Still silent first play (owner, Dec 20): all real notes were WebM (new iOS records WebM), streamed by range requests.
 Now: voice files are fetched whole when near the screen (IntersectionObserver, voiceBlob cache) and played from a blob URL;
 recording prefers AAC MP4 (audio/mp4;codecs=mp4a.40.2), then WebM Opus (Chromium's plain audio/mp4 is Opus inside).
