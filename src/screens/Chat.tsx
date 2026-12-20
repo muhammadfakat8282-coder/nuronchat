@@ -148,9 +148,36 @@ const audioMode = (type: 'play-and-record' | 'playback' | 'auto') => {
   if (as) try { as.type = type } catch { /* not allowed */ }
 }
 
+/** Voice notes are small, so the whole file is fetched once it scrolls near and played from memory: no range
+ *  requests, and the first tap plays at once (iPhone often stayed silent on the first try with a streamed file). */
+const voiceBlobs = new Map<string, Promise<string>>()
+const voiceBlob = (path: string) => {
+  let p = voiceBlobs.get(path)
+  if (!p) {
+    p = mediaUrl(path).then((u) => fetch(u)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.blob() }).then((b) => URL.createObjectURL(b))
+    p.catch(() => voiceBlobs.delete(path))
+    voiceBlobs.set(path, p)
+  }
+  return p
+}
+
 const Voice = ({ m }: { m: Message }) => {
   const [src, setSrc] = useState(m.localUrl || '')
-  useEffect(() => { if (!m.localUrl && m.media_path) mediaUrl(m.media_path).then(setSrc).catch(() => {}) }, [m.media_path, m.localUrl])
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (m.localUrl || !m.media_path) return
+    const path = m.media_path
+    let off = false
+    const el = box.current
+    const io = new IntersectionObserver((es) => {
+      if (!es.some((e) => e.isIntersecting)) return
+      io.disconnect()
+      voiceBlob(path).then((u) => { if (!off) setSrc(u) })
+        .catch(() => mediaUrl(path).then((u) => { if (!off) setSrc(u) }).catch(() => {}))
+    }, { rootMargin: '600px 0px' })
+    if (el) io.observe(el)
+    return () => { off = true; io.disconnect() }
+  }, [m.media_path, m.localUrl])
   const a = useRef<HTMLAudioElement>(null)
   const [on, setOn] = useState(false)
   const [pos, setPos] = useState(0)
@@ -195,7 +222,7 @@ const Voice = ({ m }: { m: Message }) => {
   const move = (e: React.PointerEvent<HTMLDivElement>) => { if (drag) { e.stopPropagation(); seekTo(e) } }
   const up = (e: React.PointerEvent<HTMLDivElement>) => { if (drag) { e.stopPropagation(); setDrag(false) } }
   return (
-    <div className="voice">
+    <div className="voice" ref={box}>
       <button className="vplay" onClick={toggle} disabled={!src} aria-label={on ? 'pause' : 'play'}><Icon n={on ? 'pause' : 'play'} /></button>
       <div className={`vwave${drag ? ' drag' : ''}`} dir="ltr" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} role="slider" aria-valuemin={0} aria-valuemax={Math.round(dur)} aria-valuenow={Math.round(pos)}>
         {bars.map((b, i) => <i key={i} className={dur && (i + 0.5) / bars.length <= pos / dur ? 'on' : ''} style={{ height: `${Math.max(12, b * 100)}%` }} />)}
@@ -203,7 +230,7 @@ const Voice = ({ m }: { m: Message }) => {
       </div>
       <small>{fmtDur(on || pos ? pos : dur)}</small>
       {(on || pos > 0) && <button className="vrate" onClick={faster} aria-label="speed">{rate}×</button>}
-      {src && <audio ref={a} src={src} preload="metadata" onPlay={() => setOn(true)} onPause={() => setOn(false)}
+      {src && <audio ref={a} src={src} preload="auto" onPlay={() => setOn(true)} onPause={() => setOn(false)}
         onEnded={() => { setOn(false); setPos(0) }} onTimeUpdate={(e) => { if (!drag) setPos(e.currentTarget.currentTime) }}
         onLoadedMetadata={(e) => { const el = e.currentTarget; if (pos > 0 && Math.abs(el.currentTime - pos) > 0.3) el.currentTime = pos }} />}
     </div>
@@ -334,7 +361,8 @@ const isSticker = (m: Message) => m.kind === 'text' && !m.deleted && !m.fwd && !
 const STICKERS = ['❤️', '😂', '😍', '🥰', '😘', '🤗', '😎', '🥳', '😭', '😢', '😡', '🤯', '😱', '🙏', '👍', '👏', '💪', '🔥', '🎉', '🎂', '🌹', '💐', '☕', '🍰', '😴', '🤔', '🙈', '😇', '🤝', '👋', '💯', '✨']
 
 /** The best format this browser can record: Opus in WebM (Chrome, Firefox), else AAC in MP4 (Safari). */
-const recMime = () => ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find((x) => MediaRecorder.isTypeSupported?.(x)) || ''
+// AAC in MP4 first (iPhone, Chrome with AAC): every browser plays it. Else WebM Opus (Chromium's MP4 would hold Opus).
+const recMime = () => ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find((x) => MediaRecorder.isTypeSupported?.(x)) || ''
 
 const putVote = (all: Record<string, Record<string, number[]>>, msg: string, user: string, o: number, on: boolean) => {
   const cur = all[msg]?.[user] || []

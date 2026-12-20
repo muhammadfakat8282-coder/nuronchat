@@ -128,6 +128,9 @@ Voice quality: mono, echo/noise/gain on, 64 kbps Opus (webm) or 96 kbps AAC (mp4
 Live rec wave (RecWave): reads the analyser every frame, bars glide by sub-pixel shift, colour/size cached (no per-frame getComputedStyle).
 First play silent on iPhone (still in record mode after the mic): navigator.audioSession.type = 'play-and-record' while
 recording, 'auto' after, 'playback' on play; a failed play() does load() and tries once more.
+Still silent first play (owner, Dec 20): all real notes were WebM (new iOS records WebM), streamed by range requests.
+Now: voice files are fetched whole when near the screen (IntersectionObserver, voiceBlob cache) and played from a blob URL;
+recording prefers AAC MP4 (audio/mp4;codecs=mp4a.40.2), then WebM Opus (Chromium's plain audio/mp4 is Opus inside).
 Voice scrub: drag on the waveform (pointer capture, stops the bubble long press) moves the spot, dot .vdot shows it;
 a spot picked before load is applied on loadedmetadata / play. Bubble 260 px so the bars fit next to the 1x button.
 Voice hold-to-record: hold the mic = record, let go = send, slide up = lock (old tap UI), slide to the start side = cancel;
