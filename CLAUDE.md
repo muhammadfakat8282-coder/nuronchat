@@ -154,6 +154,15 @@ returns favorite, channel, my_role. Guard trigger chats_guard: authenticated may
 created_by / created_at. UI: FAB 'New channel' (NewChannel in People.tsx), megaphone icon in the list, readers get a
 Mute/Unmute bar instead of the composer, no sender names/avatars/calls in channels, subscribers count, everyone sees the
 link (only admins reset/turn it off), members list only for admins.
+Drafts (src/drafts.ts): unsent text per chat in localStorage nuronchat:drafts, restored on open, not saved while
+editing a message (the draft comes back after the edit); chat list shows red 'Draft:' (not for the open chat); cleared on logout.
+Round video messages (0029): messages.round (only with kind 'video', fixed by guard_message_update, kept when forwarding).
+Recorder screens/Round.tsx (attach menu 'Video message'): front camera in a circle, tap red = record up to 60 s, send / trash;
+MP4 H.264+AAC first, else WebM VP8+Opus; square thumb from the preview. Bubble RoundVid in Chat.tsx: circle, tap = play with
+sound, white progress ring. src/audio.ts holds the shared rules (one voice/round plays at a time, stop when hidden, audioMode).
+Photo editor (screens/PhotoEdit.tsx): pencil in the send preview (one photo) or tap a photo (several). Crop (corner/edge
+drag, move, rotate 90, reset), draw (8 colours, 3 sizes), text (colour, size slider, background, drag to move, tap to edit,
+empty = delete), undo. Kept in the pixels of the rotated photo (max 3200 px); saved as JPEG q.93 and replaces the file.
 Tip: with session_replication_role = replica, ON DELETE CASCADE does not run (it is a trigger): delete parents normally.
 Buttons: no text selection / iOS callout, touch-action manipulation (End call showed 'Copy' instead of pressing); .callv too.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.

@@ -5,6 +5,7 @@ import { disablePush, enablePush, pushState, refreshPush, type PushState } from 
 import { Crop } from './Crop'
 import { getTheme, setTheme } from '../theme'
 import { bioAvailable, clearLock, disableBio, enableBio, getLock, setAfter, useLockCfg } from '../lock'
+import { clearDrafts } from '../drafts'
 import { PinSetup } from './Lock'
 import { WALLS, getWall, setWall, setWallPhoto, wallDim, setWallDim, type Wall } from '../wall'
 import { handle, loadMe, mediaUrl, sb, seenOk, setBlock, setPhotoVis, TTLS, ttlKey, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
@@ -404,7 +405,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
       const { error } = await sb.rpc('delete_my_account')
       if (error) throw error
       localStorage.removeItem('nuronchat:urls')
-      clearLock()
+      clearLock(); clearDrafts()
       await sb.auth.signOut({ scope: 'local' })
     } catch { toast(t('error')) }
   }
@@ -486,7 +487,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
         <p className="muted center small">Nuronchat · Nuronix</p>
       </div>
       {del && <Confirm text={t('deleteAccountConfirm')} ok={t('deleteForGood')} onOk={removeAccount} onClose={() => setDel(false)} />}
-      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); clearLock(); await sb.auth.signOut(); localStorage.removeItem('nuronchat:urls') }} onClose={() => setAsk(false)} />}
+      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); clearLock(); clearDrafts(); await sb.auth.signOut(); localStorage.removeItem('nuronchat:urls') }} onClose={() => setAsk(false)} />}
     </section>
   )
 }

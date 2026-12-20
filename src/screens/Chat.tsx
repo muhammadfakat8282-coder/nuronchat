@@ -5,6 +5,10 @@ import { Avatar, fmtSize, Header, Hi, Icon, MuteSheet, Ticks, toast } from '../u
 import { callText, startCall } from '../call'
 import { chatName } from './ChatList'
 import { MsgMenu, type Action } from './MsgMenu'
+import { getDraft, setDraft as saveDraft } from '../drafts'
+import { audioMode, claim, isCurrent, release } from '../audio'
+import { RoundRec } from './Round'
+import { PhotoEdit } from './PhotoEdit'
 import { openCall, startGroupCall, useGCall } from '../gcall'
 import { ProfileSheet } from './People'
 
@@ -68,7 +72,7 @@ const Media = ({ m, onOpen }: { m: Message; onOpen: (src: string) => void }) => 
 const fmtDur = (sec: number) => { const n = Math.max(0, Math.round(sec)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}` }
 
 /** What a message is, in one short line (quotes, reply bar). */
-const snippet = (m: Message) => (m.deleted ? t('deleted') : m.view_once ? `① ${t('photo')}` : m.kind === 'poll' ? `📊 ${m.body}` : m.kind === 'image' ? t('photo') : m.kind === 'video' ? `🎬 ${t('video')}` : m.kind === 'voice' ? `🎤 ${t('voice')}` : m.kind === 'call' ? `📞 ${t(m.media_name === 'video' ? 'videoCall' : 'call')}` : m.kind === 'location' ? `📍 ${t('location')}` : m.kind === 'file' ? m.media_name || t('file') : m.body)
+const snippet = (m: Message) => (m.deleted ? t('deleted') : m.view_once ? `① ${t('photo')}` : m.kind === 'poll' ? `📊 ${m.body}` : m.kind === 'image' ? t('photo') : m.kind === 'video' ? (m.round ? `⏺ ${t('roundVideo')}` : `🎬 ${t('video')}`) : m.kind === 'voice' ? `🎤 ${t('voice')}` : m.kind === 'call' ? `📞 ${t(m.media_name === 'video' ? 'videoCall' : 'call')}` : m.kind === 'location' ? `📍 ${t('location')}` : m.kind === 'file' ? m.media_name || t('file') : m.body)
 
 /** Loudness samples (0..1, taken while recording) as a waveform: up to 48 bars, one letter each (a quiet .. z loud). */
 const toWave = (lv: number[]) => {
@@ -137,22 +141,8 @@ const RecWave = ({ m }: { m: Meter }) => {
   return <canvas ref={c} className="rec-w" dir="ltr" aria-hidden="true" />
 }
 
-// Only one voice message plays at a time. Playback speed (1x, 1.5x, 2x) is shared and remembered.
-let playing: HTMLAudioElement | null = null
-// Leaving the app (home button, other app, locked phone) stops the voice note, like WhatsApp.
-const stopVoice = () => { playing?.pause() }
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stopVoice() })
-  addEventListener('pagehide', stopVoice)
-}
+// Playback speed (1x, 1.5x, 2x) is shared and remembered.
 let speed = Number(localStorage.getItem('nuronchat:rate')) || 1
-
-/** iPhone: record mode while the mic is open, back to normal ('auto') as soon as recording stops.
- *  Never switch it at the moment of playing: a switch interrupts the sound that is just starting. */
-const audioMode = (type: 'play-and-record' | 'auto') => {
-  const as = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
-  if (as && as.type !== type) try { as.type = type } catch { /* not allowed */ }
-}
 
 /** Voice notes are small, so the whole file is fetched once it scrolls near and played from memory: no range
  *  requests, and the first tap plays at once (iPhone often stayed silent on the first try with a streamed file). */
@@ -186,7 +176,7 @@ const Voice = ({ m }: { m: Message }) => {
   }, [m.media_path, m.localUrl])
   const a = useRef<HTMLAudioElement>(null)
   // A removed audio element can keep playing: stop it when the bubble goes (chat closed, message deleted).
-  useEffect(() => { const el = a.current; return () => { if (el) { el.pause(); if (playing === el) playing = null } } }, [src])
+  useEffect(() => { const el = a.current; return () => release(el) }, [src])
   const [on, setOn] = useState(false)
   const [pos, setPos] = useState(0)
   const [rate, setRate] = useState(speed)
@@ -196,15 +186,14 @@ const Voice = ({ m }: { m: Message }) => {
     const el = a.current
     if (!el) return
     if (!el.paused) return el.pause()
-    if (playing && playing !== el) playing.pause()
-    playing = el
+    claim(el)
     // A spot picked before the file had loaded: go there now.
     if (pos > 0 && Math.abs(el.currentTime - pos) > 0.3) try { el.currentTime = pos } catch { /* not yet */ }
     el.playbackRate = speed; setRate(speed)
     // A first play() can fail on iPhone (file not loaded yet, audio still in record mode): load and try once more.
     // If iPhone is not ready yet, wait until it can play and start then. No load(): it would drop the tap's
     // permission to play, and the second try would be blocked (that was the 'first tap silent' bug).
-    el.play().catch(() => { if (playing === el) el.addEventListener('canplay', () => { if (playing === el && el.paused) el.play().catch(() => {}) }, { once: true }) })
+    el.play().catch(() => { if (isCurrent(el)) el.addEventListener('canplay', () => { if (isCurrent(el) && el.paused) el.play().catch(() => {}) }, { once: true }) })
   }
   const faster = () => {
     speed = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1
@@ -298,6 +287,51 @@ const Video = ({ m, onPlay }: { m: Message; onPlay: (src: string) => void }) => 
         : <span className="img-ph" />}
       <span className="vbig"><Icon n="play" size={28} /></span>
       {!!m.duration && <small className="vdur">{fmtDur(m.duration)}</small>}
+    </button>
+  )
+}
+
+/** Round video message: a circle that plays with sound on a tap (tap again to pause), with a ring for progress. */
+const RoundVid = ({ m }: { m: Message }) => {
+  const [poster, setPoster] = useState(m.localThumb || '')
+  const [src, setSrc] = useState(m.localUrl || '')
+  const box = useRef<HTMLButtonElement>(null)
+  const v = useRef<HTMLVideoElement>(null)
+  const [on, setOn] = useState(false)
+  const [pos, setPos] = useState(0)
+  useEffect(() => {
+    if (!m.localThumb && m.thumb) mediaUrl(m.thumb).then(setPoster).catch(() => {})
+    if (m.localUrl || !m.media_path) return
+    const path = m.media_path
+    let off = false
+    const io = new IntersectionObserver((es) => {
+      if (!es.some((e) => e.isIntersecting)) return
+      io.disconnect()
+      mediaUrl(path).then((u) => { if (!off) setSrc(u) }).catch(() => {})
+    }, { rootMargin: '600px 0px' })
+    if (box.current) io.observe(box.current)
+    return () => { off = true; io.disconnect() }
+  }, [m.thumb, m.localThumb, m.media_path, m.localUrl])
+  useEffect(() => { const el = v.current; return () => release(el) }, [src])
+  const toggle = () => {
+    const el = v.current
+    if (!el) return
+    if (!el.paused) return el.pause()
+    claim(el)
+    el.muted = false
+    el.play().catch(() => { if (isCurrent(el)) el.addEventListener('canplay', () => { if (isCurrent(el) && el.paused) el.play().catch(() => {}) }, { once: true }) })
+  }
+  const dur = m.duration || 0
+  const C = 2 * Math.PI * 48.5
+  return (
+    <button ref={box} className={`rvid${on ? ' on' : ''}`} onClick={toggle} disabled={!src} aria-label={t('roundVideo')}>
+      {src && <video ref={v} src={src} poster={poster || undefined} playsInline preload="metadata"
+        onPlay={() => setOn(true)} onPause={() => setOn(false)} onEnded={(e) => { setOn(false); setPos(0); e.currentTarget.currentTime = 0 }}
+        onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)} />}
+      {!src && poster && <img src={poster} alt="" />}
+      <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48.5" strokeDasharray={C} strokeDashoffset={C * (1 - (dur ? Math.min(1, pos / dur) : 0))} /></svg>
+      {!on && <span className="vbig"><Icon n="play" size={26} /></span>}
+      <small className="vdur">{fmtDur(on || pos ? pos : dur)}</small>
     </button>
   )
 }
@@ -495,9 +529,18 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const [members, setMembers] = useState<Member[]>([])
   const [more, setMore] = useState(true)
   const [loading, setLoading] = useState(true)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => getDraft(chat.id))
+  // Drafts: the text box of each chat is kept (not while editing a message) and comes back when the chat opens again.
+  const draftOf = useRef(chat.id)
+  useEffect(() => { if (draftOf.current !== chat.id) { draftOf.current = chat.id; setText(getDraft(chat.id)) } }, [chat.id])
   const [reply, setReply] = useState<Message | null>(null)
   const [editing, setEditing] = useState<Message | null>(null)
+  const wasEdit = useRef(false)
+  useEffect(() => {
+    if (editing) { wasEdit.current = true; return }
+    if (wasEdit.current) { wasEdit.current = false; setText(getDraft(chat.id)); return } // edit done: the draft comes back
+    if (draftOf.current === chat.id) saveDraft(chat.id, text)
+  }, [text, editing])
   const [menu, setMenu] = useState<{ m: Message; node: HTMLElement } | null>(null)
   const [typers, setTypers] = useState<Record<string, number>>({})
   const [viewer, setViewer] = useState('')
@@ -731,7 +774,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     const fwd = m.fwd || (m.sender_id === me.id ? me.name : byId.get(m.sender_id || '')?.name) || null
     const { error } = await sb.from('messages').insert({
       id, chat_id: to, sender_id: me.id, kind: m.kind, body: m.body, media_path, media_name: m.media_name, media_size: m.media_size,
-      duration: m.duration ?? null, fwd, thumb, poll: m.poll ?? null, link: m.link ?? null, wave: m.wave ?? null,
+      duration: m.duration ?? null, fwd, thumb, poll: m.poll ?? null, link: m.link ?? null, wave: m.wave ?? null, round: !!m.round,
     })
     return !error
   }
@@ -872,6 +915,18 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   }
   const closePend = () => { pend?.urls.forEach((u) => u && URL.revokeObjectURL(u)); setPend(null) }
   const [once, setOnce] = useState(false)
+  // Photo editor: which photo of the preview is open; the edited file takes its place.
+  const [peIdx, setPeIdx] = useState<number | null>(null)
+  const peDone = (f: File) => {
+    const i = peIdx
+    setPeIdx(null)
+    if (i === null) return
+    setPend((p) => {
+      if (!p) return p
+      if (p.urls[i]) URL.revokeObjectURL(p.urls[i])
+      return { files: p.files.map((x, j) => (j === i ? f : x)), urls: p.urls.map((u, j) => (j === i ? URL.createObjectURL(f) : u)) }
+    })
+  }
   const sendPend = () => { if (!pend) return; const f = pend.files; closePend(); if (once && f.length === 1 && isPhoto(f[0])) sendOnce(f[0]); else sendFiles(f, hd); setOnce(false) }
   // A view-once photo goes to the private 'once' bucket, which nobody can read directly.
   const sendOnce = async (f: File) => {
@@ -928,6 +983,27 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     const fail = () => setMsgs((xs) => xs.map((x) => (x.id === id ? { ...x, pending: false, failed: true } : x)))
     if (thumb && thumbPath && (await sb.storage.from('media').upload(thumbPath, thumb, { contentType: 'image/jpeg' })).error) return fail()
     if ((await sb.storage.from('media').upload(path, f, { contentType: f.type || 'video/mp4' })).error) return fail()
+    setMsgs((xs) => xs.filter((x) => x.id !== id))
+    await insert(m)
+  }
+
+  // Round video message: the recorder hands over the file, its length and a square picture.
+  const [round, setRound] = useState(false)
+  const sendRound = async (f: File, sec: number, thumb: Blob | null) => {
+    const id = uuid()
+    const path = `${chat.id}/${id}.${f.type.includes('mp4') ? 'mp4' : 'webm'}`
+    const thumbPath = thumb ? `${chat.id}/${id}.thumb.jpg` : null
+    const m: Message = {
+      ...base(), id, kind: 'video', round: true, body: '', media_path: path, media_name: f.name, media_size: f.size,
+      duration: Math.min(60, Math.round(sec * 10) / 10), thumb: thumbPath,
+      localUrl: URL.createObjectURL(f), localThumb: thumb ? URL.createObjectURL(thumb) : undefined,
+    }
+    setReply(null)
+    stick.current = true
+    setMsgs((xs) => [...xs, m])
+    const fail = () => setMsgs((xs) => xs.map((x) => (x.id === id ? { ...x, pending: false, failed: true } : x)))
+    if (thumb && thumbPath && (await sb.storage.from('media').upload(thumbPath, thumb, { contentType: 'image/jpeg' })).error) return fail()
+    if ((await sb.storage.from('media').upload(path, f, { contentType: f.type })).error) return fail()
     setMsgs((xs) => xs.filter((x) => x.id !== id))
     await insert(m)
   }
@@ -1227,7 +1303,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                 onPointerDown={(e) => { if (e.pointerType !== 'mouse') { const { clientX: x, clientY: y } = e; press.current = window.setTimeout(() => openMenu(m, x, y), 450) } }}
                 onPointerUp={() => clearTimeout(press.current)} onPointerMove={() => clearTimeout(press.current)} onPointerCancel={() => clearTimeout(press.current)}>
                 {chat.is_group && !chat.channel && !mine && (first ? <button className="avbtn" onClick={() => showPerson(m.sender_id)} aria-label={who(m.sender_id)}><Avatar name={who(m.sender_id)} url={byId.get(m.sender_id || '')?.avatar_url} id={m.sender_id} size={32} /></button> : <span className="av-sp" />)}
-                <div className={`bub${(m.kind === 'image' || m.kind === 'video' || m.kind === 'location') && !m.deleted && !m.view_once ? ' pic' : ''}${m.kind === 'poll' ? ' wide' : ''}${m.deleted ? ' gone' : ''}${isSticker(m) ? ` sticker n${[...m.body.trim().matchAll(/\p{Extended_Pictographic}/gu)].length}` : ''}`}>
+                <div className={`bub${(m.kind === 'image' || m.kind === 'video' || m.kind === 'location') && !m.deleted && !m.view_once ? (m.round ? ' pic round' : ' pic') : ''}${m.kind === 'poll' ? ' wide' : ''}${m.deleted ? ' gone' : ''}${isSticker(m) ? ` sticker n${[...m.body.trim().matchAll(/\p{Extended_Pictographic}/gu)].length}` : ''}`}>
                   {chat.is_group && !chat.channel && !mine && first && <b className="from" onClick={() => showPerson(m.sender_id)}>{who(m.sender_id)}</b>}
                   {m.fwd && !m.deleted && <small className="fwd"><Icon n="fwd" size={14} /> {t('fwdFrom', { n: m.fwd })}</small>}
                   {r && !m.deleted && (
@@ -1243,7 +1319,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                         : (m.kind === 'image' || m.kind === 'file') && <Media m={m} onOpen={setViewer} />}
                       {m.kind === 'poll' && m.poll && <PollBox m={m} votes={votes[m.id] || {}} me={me.id} names={who} onVote={(o) => vote(m, o)} />}
                       {m.kind === 'voice' && <Voice m={m} />}
-                      {m.kind === 'video' && <Video m={m} onPlay={setMovie} />}
+                      {m.kind === 'video' && (m.round ? <RoundVid m={m} /> : <Video m={m} onPlay={setMovie} />)}
                       {m.kind === 'location' && <Place body={m.body} />}
                       {m.kind === 'call' && (
                         <button className={`callmsg${m.body === 'ended' || m.body === 'group' ? '' : ' bad'}`} onClick={() => call(m.media_name === 'video')}>
@@ -1328,6 +1404,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
             <label className="item"><Icon n="file" /> {t('photoVideoFile')}
               <input type="file" multiple hidden onChange={(e) => { setAtt(false); attach(e.target.files); e.target.value = '' }} />
             </label>
+            <button className="item" onClick={() => { setAtt(false); setRound(true) }}><Icon n="camera" /> {t('roundVideo')}</button>
             <button className="item" onClick={sendLocation}><Icon n="place" /> {t('sendLocation')}</button>
             <button className="item" onClick={() => { setAtt(false); setPollDlg(true) }}><Icon n="poll" /> {t('poll')}</button>
             <button className="item" onClick={() => { setAtt(false); setSchedDlg(text) }}><Icon n="timer" /> {t('schedule')}</button>
@@ -1367,6 +1444,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
         )}
       </footer>
 
+      {round && <RoundRec onSend={sendRound} onClose={() => setRound(false)} />}
       {pend && (
         <div className="send-prev" role="dialog" aria-label={t('send')}>
           <div className="sp-top">
@@ -1375,12 +1453,15 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
               <b>HD</b><span>{t(hd ? 'hdOn' : 'hdOff')}</span>
             </button>
             {pend.files.length === 1 && pend.urls[0] && (
+              <button className="icon pe-open" onClick={() => setPeIdx(0)} aria-label={t('editPhoto')}><Icon n="edit" /></button>
+            )}
+            {pend.files.length === 1 && pend.urls[0] && (
               <button className={`once-t${once ? ' on' : ''}`} onClick={() => setOnce((v) => !v)} aria-pressed={once} aria-label={t('viewOnce')} title={t('viewOnce')}>1</button>
             )}
           </div>
           <div className={`sp-pics n${Math.min(pend.files.length, 3)}`}>
             {pend.files.map((f, i) => pend.urls[i]
-              ? <img key={i} src={pend.urls[i]} alt="" />
+              ? <button key={i} className="sp-img" onClick={() => setPeIdx(i)} aria-label={t('editPhoto')}><img src={pend.urls[i]} alt="" />{pend.files.length > 1 && <span className="sp-pen"><Icon n="edit" size={16} /></span>}</button>
               : <span key={i} className="sp-file"><Icon n="file" size={30} /><small>{f.name}</small></span>)}
           </div>
           <form className="sp-bot" onSubmit={(e) => { e.preventDefault(); sendPend() }}>
@@ -1389,6 +1470,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           </form>
         </div>
       )}
+      {pend && peIdx !== null && pend.files[peIdx] && <PhotoEdit file={pend.files[peIdx]} onDone={peDone} onClose={() => setPeIdx(null)} />}
       {menu && <MsgMenu node={menu.node} mine={reacts[menu.m.id]?.[me.id]} onReact={(e) => react(menu.m, e)} actions={actionsFor(menu.m)} onClose={() => setMenu(null)} />}
 
       {fwdMsg && (

@@ -2,6 +2,7 @@ import { callText } from '../call'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fmtShort, t, useLang } from '../i18n'
 import { enablePush, pushState } from '../push'
+import { useDrafts } from '../drafts'
 import { sb, sysKey, ttlKey, type ChatRow, type Profile } from '../sb'
 import { around, Avatar, Confirm, Hi, Icon, MuteSheet, SwipeRow, Ticks, toast, useFlip, type SwipeAct } from '../ui'
 
@@ -59,6 +60,7 @@ export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, on
   onOpen: (id: string, at?: string) => void; onNew: () => void; onGroup: () => void; onChannel: () => void; onSettings: () => void
 }) => {
   useLang()
+  const drafts = useDrafts()
   const [q, setQ] = useState('')
   const [menu, setMenu] = useState(false)
   // Long press (or right click) on a chat: pin, archive, mark unread, mute.
@@ -196,7 +198,9 @@ export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, on
                   <small className={c.unread ? 'acc' : ''}>{mine && !c.is_group && <Ticks read={read} />} {fmtShort(new Date(c.last_message_at))}</small>
                 </div>
                 <div className="row between">
-                  <span className="ell muted" dir="auto">{preview(c, me.id)}</span>
+                  {drafts[c.id] && active !== c.id
+                    ? <span className="ell muted"><em className="draft">{t('draft')}:</em> <span dir="auto">{drafts[c.id].replace(/\s+/g, ' ')}</span></span>
+                    : <span className="ell muted" dir="auto">{preview(c, me.id)}</span>}
                   {c.muted && <Icon n="bellOff" size={15} />}
                   {c.pinned_at && !showArch && <span className="pin-ic"><Icon n="pin" size={15} /></span>}
                   {c.unread > 0 ? <span className={`badge${c.muted ? ' mute' : ''}`}>{c.unread > 999 ? '999+' : c.unread}</span>

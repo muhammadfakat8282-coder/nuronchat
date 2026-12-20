@@ -23,7 +23,7 @@ export type Message = {
   id: string; chat_id: string; sender_id: string | null; kind: 'text' | 'image' | 'file' | 'voice' | 'video' | 'call' | 'system' | 'location' | 'poll'
   body: string; media_path: string | null; media_name: string | null; media_size: number | null; duration?: number | null; fwd?: string | null; thumb?: string | null
   reply_to: string | null; edited_at: string | null; deleted: boolean; created_at: string; expires_at?: string | null
-  link?: LinkInfo | null; poll?: Poll | null; view_once?: boolean; wave?: string | null
+  link?: LinkInfo | null; poll?: Poll | null; view_once?: boolean; wave?: string | null; round?: boolean
   pending?: boolean; failed?: boolean; localUrl?: string; localThumb?: string
 }
 export type Poll = { options: string[]; multi: boolean }
