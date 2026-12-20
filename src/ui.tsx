@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { t } from './i18n'
 import { setMute, useOnline } from './sb'
 
@@ -177,4 +177,42 @@ export const Hi = ({ s, q }: { s: string; q: string }) => {
 export const around = (s: string, q: string) => {
   const j = s.toLowerCase().indexOf(q.trim().toLowerCase())
   return j > 24 ? '…' + s.slice(j - 18) : s
+}
+
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+/** Rows that change place glide there (FLIP): each child with data-k is measured before and after a render.
+ *  A row that rises (a chat pinned or a new message) lifts a little on its way; new rows fade in. */
+export const useFlip = (box: RefObject<HTMLElement | null>, key: unknown, scene: unknown = '') => {
+  const last = useRef(new Map<string, number>())
+  const was = useRef(scene)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const now = new Map<string, number>()
+    const kids = el.querySelectorAll<HTMLElement>(':scope > [data-k]')
+    // A new scene (another list, a search) appears as it is, without gliding.
+    const first = last.current.size === 0 || was.current !== scene
+    was.current = scene
+    kids.forEach((k) => now.set(k.dataset.k!, k.offsetTop))
+    if (!first && !calm()) {
+      kids.forEach((k) => {
+        const was = last.current.get(k.dataset.k!)
+        const top = now.get(k.dataset.k!)!
+        if (was === undefined) {
+          k.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' })
+          return
+        }
+        const dy = was - top
+        if (Math.abs(dy) < 2) return
+        const up = dy > 0 && dy > k.offsetHeight
+        k.animate(up
+          ? [{ transform: `translateY(${dy}px)`, zIndex: 2, boxShadow: '0 0 0 transparent' },
+             { transform: `translateY(${dy * 0.45}px) scale(1.03)`, zIndex: 2, boxShadow: '0 10px 28px #0002', offset: 0.45 },
+             { transform: 'none', zIndex: 2, boxShadow: '0 0 0 transparent' }]
+          : [{ transform: `translateY(${dy}px)` }, { transform: 'none' }],
+        { duration: up ? 520 : 420, easing: 'cubic-bezier(.2,.8,.2,1)' })
+      })
+    }
+    last.current = now
+  }, [key])
 }

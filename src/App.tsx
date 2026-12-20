@@ -123,6 +123,12 @@ const Main = ({ me }: { me: Profile }) => {
     setView({ k: 'none' })
   }, [chats, chat, view])
 
+  // Going back (info -> chat) slides the other way.
+  const depth = view.k === 'info' ? 2 : view.k === 'none' ? 0 : 1
+  const prevDepth = useRef(depth)
+  const goingBack = depth > 0 && depth < prevDepth.current
+  useEffect(() => { prevDepth.current = depth }, [depth])
+
   let pane = (
     <div className="blank">
       <div className="blank-logo"><Logo size={96} /></div>
@@ -157,7 +163,7 @@ const Main = ({ me }: { me: Profile }) => {
           ))}
         </nav>
       </div>
-      <div className="pane">{pane}</div>
+      <div className={`pane${goingBack ? ' back' : ''}`}>{pane}</div>
       <CallScreen />
       <GroupCallScreen me={me} />
       {inv && (

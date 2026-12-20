@@ -105,6 +105,10 @@ loadMe fills it back for my own screens; find_user hides photos from strangers u
 push v10: poll text; sweep also deletes expired statuses (+files) and view-once files older than 14 days.
 Check-up 2 (0024): trigger functions not callable over the API, indexes for new foreign keys; forwarding keeps poll/link
 and skips call messages; file size LTR; Persian "شما ... کردید" in system lines (sysLine); narrow-phone chat header.
+Motion: one curve (--ease), spring (--spring), slide (--slide) in index.css; useFlip (ui.tsx) glides chat-list rows when
+they move (pin lifts the row); pin/archive/unread apply at once (ChatList override until the server agrees); new messages
+grow in (.msg.new, kept in a ref so it is not cut); phones slide the pane in (back = other way); dialogs rise; keyframe
+name "pop" was defined twice (stickers now "stk"). prefers-reduced-motion turns it all off.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.

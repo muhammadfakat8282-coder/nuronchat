@@ -1,9 +1,9 @@
 import { callText } from '../call'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fmtShort, t, useLang } from '../i18n'
 import { enablePush, pushState } from '../push'
 import { sb, sysKey, ttlKey, type ChatRow, type Profile } from '../sb'
-import { around, Avatar, Hi, Icon, MuteSheet, Ticks, toast } from '../ui'
+import { around, Avatar, Hi, Icon, MuteSheet, Ticks, toast, useFlip } from '../ui'
 
 type Found = { id: string; chat_id: string; sender_id: string | null; kind: string; body: string; media_name: string | null; created_at: string }
 
@@ -54,7 +54,7 @@ const preview = (c: ChatRow, me: string) => {
   return c.last_sender === me && c.is_group ? `${t('you')}: ${s}` : s
 }
 
-export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings }: {
+export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, onSettings }: {
   me: Profile; chats: ChatRow[] | null; active: string | null
   onOpen: (id: string, at?: string) => void; onNew: () => void; onGroup: () => void; onSettings: () => void
 }) => {
@@ -65,16 +65,30 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
   const [sheet, setSheet] = useState<ChatRow | null>(null)
   const [muteChat, setMuteChat] = useState<ChatRow | null>(null)
   const [showArch, setShowArch] = useState(false)
-  const setMine = async (c: ChatRow, p: Record<string, unknown>) => {
+  // My own changes (pin, archive, unread) show at once; the server's copy takes over once it has them.
+  const [over, setOver] = useState<Record<string, Partial<ChatRow>>>({})
+  useEffect(() => {
+    if (!server) return
+    setOver((o) => {
+      const keep = Object.fromEntries(Object.entries(o).filter(([id, p]) => {
+        const c = server.find((x) => x.id === id)
+        return c && Object.entries(p).some(([k, v]) => (c as Record<string, unknown>)[k] !== v && !(k === 'pinned_at' && !!v === !!c.pinned_at))
+      }))
+      return Object.keys(keep).length === Object.keys(o).length ? o : keep
+    })
+  }, [server])
+  const chats = useMemo(() => server && server.map((c) => (over[c.id] ? { ...c, ...over[c.id] } : c)), [server, over])
+  const setMine = async (c: ChatRow, p: Record<string, unknown>, show: Partial<ChatRow> = p as Partial<ChatRow>) => {
     setSheet(null)
+    setOver((o) => ({ ...o, [c.id]: { ...o[c.id], ...show } }))
     const { error } = await sb.from('chat_members').update(p).eq('chat_id', c.id).eq('user_id', me.id)
-    if (error) toast(t('error'))
+    if (error) { toast(t('error')); setOver((o) => { const n = { ...o }; delete n[c.id]; return n }) }
   }
   const markRead = async (c: ChatRow) => {
     setSheet(null)
     const now = new Date().toISOString()
     await sb.from('read_marks').upsert({ chat_id: c.id, user_id: me.id, at: now })
-    await setMine(c, c.is_group || me.read_receipts !== false ? { last_read_at: now, marked_unread: false } : { marked_unread: false })
+    await setMine(c, c.is_group || me.read_receipts !== false ? { last_read_at: now, marked_unread: false } : { marked_unread: false }, { marked_unread: false, unread: 0 })
   }
   const press = useRef(0)
   const held = useRef(false)
@@ -100,6 +114,9 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
   const inView = q ? matches : matches.filter((c) => !!c.archived === showArch)
   const list = [...inView.filter((c) => c.pinned_at).sort((a, b) => b.pinned_at!.localeCompare(a.pinned_at!)), ...inView.filter((c) => !c.pinned_at)]
   useEffect(() => { if (showArch && !arch.length) setShowArch(false) }, [showArch, arch.length])
+  // Pinning, archiving and new messages move chats: they glide to their new place.
+  const rowsRef = useRef<HTMLDivElement>(null)
+  useFlip(rowsRef, list.map((c) => c.id).join() + (showArch ? '/a' : '') + q, (showArch ? 'a' : 'c') + q)
   return (
     <section className="list">
       <header className="bar">
@@ -121,7 +138,7 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
           </div>
         </div>
       )}
-      <div className="rows">
+      <div className="rows" ref={rowsRef}>
         {chats === null && [0, 1, 2, 3].map((i) => <div key={i} className="chat sk"><span className="av" /><div><i /><i /></div></div>)}
         {chats?.length === 0 && (
           <div className="empty">
@@ -132,7 +149,7 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
           </div>
         )}
         {!q && (showArch || arch.length > 0) && (
-          <button className="chat arch-row" onClick={() => setShowArch(!showArch)}>
+          <button data-k="arch" className="chat arch-row" onClick={() => setShowArch(!showArch)}>
             <span className="arch-i"><Icon n={showArch ? 'back' : 'archive'} size={22} /></span>
             <div className="chat-m"><div className="row between"><b className="ell">{t('archived')}</b>
               {!showArch && <small>{arch.length}</small>}</div></div>
@@ -142,7 +159,7 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
           const mine = c.last_sender === me.id && c.last_kind !== 'system'
           const read = me.read_receipts !== false && !!c.peer_read_at && c.peer_read_at >= c.last_message_at
           return (
-            <button key={c.id} className={`chat${active === c.id ? ' on' : ''}`}
+            <button key={c.id} data-k={c.id} className={`chat${active === c.id ? ' on' : ''}`}
               onClick={() => { if (held.current) { held.current = false; return } onOpen(c.id) }}
               onContextMenu={(e) => { e.preventDefault(); setSheet(c) }}
               onPointerDown={(e) => { if (e.pointerType !== 'mouse') { held.current = false; press.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(12); setSheet(c) }, 500) } }}
@@ -156,7 +173,7 @@ export const ChatList = ({ me, chats, active, onOpen, onNew, onGroup, onSettings
                 <div className="row between">
                   <span className="ell muted" dir="auto">{preview(c, me.id)}</span>
                   {c.muted && <Icon n="bellOff" size={15} />}
-                  {c.pinned_at && !showArch && <Icon n="pin" size={15} />}
+                  {c.pinned_at && !showArch && <span className="pin-ic"><Icon n="pin" size={15} /></span>}
                   {c.unread > 0 ? <span className={`badge${c.muted ? ' mute' : ''}`}>{c.unread > 999 ? '999+' : c.unread}</span>
                     : c.marked_unread && <span className={`badge dot${c.muted ? ' mute' : ''}`} />}
                 </div>

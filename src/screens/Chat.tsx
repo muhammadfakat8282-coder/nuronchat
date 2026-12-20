@@ -777,6 +777,24 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   else if (peerOnline) sub = <span className="acc">{t('online')}</span>
   else if (peer && seenOk(peer.profiles)) sub = fmtSeen(new Date(peer.profiles.last_seen))
 
+  // Messages that arrive while the chat is open slide in; the first page and older pages just appear.
+  const known = useRef<{ ids: Set<string>; at: string } | null>(null)
+  useEffect(() => { known.current = null }, [chat.id])
+  useEffect(() => {
+    if (loading) return
+    const k = known.current || { ids: new Set<string>(), at: '' }
+    for (const m of msgs) { k.ids.add(m.id); if (m.created_at > k.at) k.at = m.created_at }
+    known.current = k
+  }, [msgs, loading])
+  // Once a message is new it stays so, or its animation would stop halfway when the server copy replaces it.
+  const fresh = useRef(new Set<string>())
+  useEffect(() => { fresh.current = new Set() }, [chat.id])
+  const isNew = (m: Message) => {
+    if (fresh.current.has(m.id)) return true
+    if (!known.current || known.current.ids.has(m.id) || m.created_at < known.current.at) return false
+    fresh.current.add(m.id)
+    return true
+  }
   // Disappearing messages leave the screen when their time is up (the server removes them soon after).
   const [clock, setClock] = useState(() => Date.now())
   const expiring = msgs.some((m) => m.expires_at)
@@ -922,7 +940,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
           return (
             <Fragment key={m.id}>
               {day}
-              <div id={`m-${m.id}`} className={`msg${mine ? ' mine' : ''}${first ? ' first' : ''}`}
+              <div id={`m-${m.id}`} className={`msg${mine ? ' mine' : ''}${first ? ' first' : ''}${isNew(m) ? ' new' : ''}`}
                 onContextMenu={(e) => { e.preventDefault(); openMenu(m, e.clientX, e.clientY) }}
                 onPointerDown={(e) => { if (e.pointerType !== 'mouse') { const { clientX: x, clientY: y } = e; press.current = window.setTimeout(() => openMenu(m, x, y), 450) } }}
                 onPointerUp={() => clearTimeout(press.current)} onPointerMove={() => clearTimeout(press.current)} onPointerCancel={() => clearTimeout(press.current)}>
