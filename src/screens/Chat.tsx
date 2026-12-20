@@ -70,6 +70,53 @@ const fmtDur = (sec: number) => { const n = Math.max(0, Math.round(sec)); return
 /** What a message is, in one short line (quotes, reply bar). */
 const snippet = (m: Message) => (m.deleted ? t('deleted') : m.view_once ? `① ${t('photo')}` : m.kind === 'poll' ? `📊 ${m.body}` : m.kind === 'image' ? t('photo') : m.kind === 'video' ? `🎬 ${t('video')}` : m.kind === 'voice' ? `🎤 ${t('voice')}` : m.kind === 'call' ? `📞 ${t(m.media_name === 'video' ? 'videoCall' : 'call')}` : m.kind === 'location' ? `📍 ${t('location')}` : m.kind === 'file' ? m.media_name || t('file') : m.body)
 
+/** Loudness samples (0..1, taken while recording) as a waveform: up to 48 bars, one letter each (a quiet .. z loud). */
+const toWave = (lv: number[]) => {
+  if (lv.length < 3) return null
+  const n = Math.min(48, lv.length)
+  const bars = Array.from({ length: n }, (_, i) => Math.max(...lv.slice(Math.floor((i * lv.length) / n), Math.max(Math.floor(((i + 1) * lv.length) / n), Math.floor((i * lv.length) / n) + 1))))
+  const top = Math.max(0.02, ...bars)
+  return bars.map((b) => String.fromCharCode(97 + Math.round(Math.sqrt(Math.min(1, b / top)) * 25))).join('')
+}
+/** Bar heights (0..1) of a voice message; old notes without a waveform get a calm made-up one from their id. */
+const waveBars = (m: Message) => {
+  if (m.wave) return [...m.wave].map((c) => (c.charCodeAt(0) - 97) / 25)
+  let h = 0
+  for (const c of m.id) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return Array.from({ length: 40 }, () => { h = (h * 1103515245 + 12345) >>> 0; return 0.25 + ((h >>> 16) % 100) / 220 })
+}
+
+/** The live waveform while recording: the last few seconds of loudness, drawn every frame. */
+const RecWave = ({ levels }: { levels: number[] }) => {
+  const c = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    let raf = 0
+    const draw = () => {
+      const el = c.current
+      if (el) {
+        const dpr = devicePixelRatio || 1
+        const w = el.clientWidth, h = el.clientHeight
+        if (el.width !== Math.round(w * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr) }
+        const g = el.getContext('2d')!
+        g.setTransform(dpr, 0, 0, dpr, 0, 0)
+        g.clearRect(0, 0, w, h)
+        g.fillStyle = getComputedStyle(el).color
+        const n = Math.floor(w / 4)
+        const lv = levels.slice(-n)
+        lv.forEach((v, i) => {
+          const bh = Math.max(3, Math.min(1, v * 2.2) * h)
+          const x = w - (lv.length - i) * 4
+          g.beginPath(); g.roundRect(x, (h - bh) / 2, 2.5, bh, 1.25); g.fill()
+        })
+      }
+      raf = requestAnimationFrame(draw)
+    }
+    raf = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(raf)
+  }, [levels])
+  return <canvas ref={c} className="rec-w" dir="ltr" aria-hidden="true" />
+}
+
 // Only one voice message plays at a time. Playback speed (1x, 1.5x, 2x) is shared and remembered.
 let playing: HTMLAudioElement | null = null
 let speed = Number(localStorage.getItem('nuronchat:rate')) || 1
@@ -82,6 +129,7 @@ const Voice = ({ m }: { m: Message }) => {
   const [pos, setPos] = useState(0)
   const [rate, setRate] = useState(speed)
   const dur = m.duration || 0
+  const bars = useMemo(() => waveBars(m), [m.id, m.wave])
   const toggle = () => {
     const el = a.current
     if (!el) return
@@ -103,7 +151,9 @@ const Voice = ({ m }: { m: Message }) => {
   return (
     <div className="voice">
       <button className="vplay" onClick={toggle} disabled={!src} aria-label={on ? 'pause' : 'play'}><Icon n={on ? 'pause' : 'play'} /></button>
-      <div className="vbar" dir="ltr" onPointerDown={seek}><i style={{ width: `${dur ? Math.min(100, (pos / dur) * 100) : 0}%` }} /></div>
+      <div className="vwave" dir="ltr" onPointerDown={seek} role="slider" aria-valuemin={0} aria-valuemax={Math.round(dur)} aria-valuenow={Math.round(pos)}>
+        {bars.map((b, i) => <i key={i} className={dur && (i + 0.5) / bars.length <= pos / dur ? 'on' : ''} style={{ height: `${Math.max(12, b * 100)}%` }} />)}
+      </div>
       <small>{fmtDur(on || pos ? pos : dur)}</small>
       {(on || pos > 0) && <button className="vrate" onClick={faster} aria-label="speed">{rate}×</button>}
       {src && <audio ref={a} src={src} preload="metadata" onPlay={() => setOn(true)} onPause={() => setOn(false)}
@@ -341,7 +391,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const cleared = useRef('1970-01-01T00:00:00Z')
   const [rec, setRec] = useState<number | null>(null)
   const [now, setNow] = useState(0)
-  const recRef = useRef<{ mr: MediaRecorder; chunks: Blob[]; stream: MediaStream; at: number; keep: boolean } | null>(null)
+  const recRef = useRef<{ mr: MediaRecorder; chunks: Blob[]; stream: MediaStream; at: number; keep: boolean; levels: number[]; stopMeter: () => void } | null>(null)
 
   const byId = useMemo(() => new Map(members.map((m) => [m.user_id, m.profiles])), [members])
   // @username -> person, for mentions in groups.
@@ -536,7 +586,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     const fwd = m.fwd || (m.sender_id === me.id ? me.name : byId.get(m.sender_id || '')?.name) || null
     const { error } = await sb.from('messages').insert({
       id, chat_id: to, sender_id: me.id, kind: m.kind, body: m.body, media_path, media_name: m.media_name, media_size: m.media_size,
-      duration: m.duration ?? null, fwd, thumb, poll: m.poll ?? null, link: m.link ?? null,
+      duration: m.duration ?? null, fwd, thumb, poll: m.poll ?? null, link: m.link ?? null, wave: m.wave ?? null,
     })
     return !error
   }
@@ -702,12 +752,12 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   }
 
   // Voice: tap the mic to record, then send or throw away. Stops by itself at 5 minutes.
-  const sendVoice = async (blob: Blob, sec: number) => {
+  const sendVoice = async (blob: Blob, sec: number, wave: string | null) => {
     if (sec < 0.7 || !blob.size) return
     const id = uuid()
     const type = blob.type.split(';')[0] || 'audio/webm'
     const path = `${chat.id}/${id}.${type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm'}`
-    const m: Message = { ...base(), id, kind: 'voice', body: '', media_path: path, media_name: null, media_size: blob.size, duration: Math.min(600, Math.round(sec * 10) / 10), localUrl: URL.createObjectURL(blob) }
+    const m: Message = { ...base(), id, kind: 'voice', body: '', media_path: path, media_name: null, media_size: blob.size, duration: Math.min(600, Math.round(sec * 10) / 10), wave, localUrl: URL.createObjectURL(blob) }
     setReply(null)
     stick.current = true
     setMsgs((xs) => [...xs, m])
@@ -723,11 +773,27 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }) } catch { return toast(t('micDenied')) }
     const mime = recMime()
     const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined)
-    const r = { mr, chunks: [] as Blob[], stream, at: Date.now(), keep: false }
+    const r = { mr, chunks: [] as Blob[], stream, at: Date.now(), keep: false, levels: [] as number[], stopMeter: () => {} }
+    // Loudness every 100 ms, for the live bars and the waveform sent with the note.
+    try {
+      const ac = new AudioContext()
+      const an = ac.createAnalyser()
+      an.fftSize = 1024
+      ac.createMediaStreamSource(stream).connect(an)
+      const buf = new Float32Array(an.fftSize)
+      const tick = setInterval(() => {
+        an.getFloatTimeDomainData(buf)
+        let s = 0
+        for (const v of buf) s += v * v
+        r.levels.push(Math.sqrt(s / buf.length))
+      }, 100)
+      r.stopMeter = () => { clearInterval(tick); ac.close().catch(() => {}) }
+    } catch { /* no Web Audio: a made-up waveform is shown */ }
     mr.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data) }
     mr.onstop = () => {
+      r.stopMeter()
       stream.getTracks().forEach((x) => x.stop())
-      if (r.keep) sendVoice(new Blob(r.chunks, { type: mr.mimeType || mime || 'audio/webm' }), (Date.now() - r.at) / 1000)
+      if (r.keep) sendVoice(new Blob(r.chunks, { type: mr.mimeType || mime || 'audio/webm' }), (Date.now() - r.at) / 1000, toWave(r.levels))
     }
     mr.start(250)
     recRef.current = r
@@ -1006,7 +1072,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
             <button className="icon danger" onClick={() => stopRec(false)} aria-label={t('cancel')}><Icon n="trash" /></button>
             <span className="rec-dot" />
             <span className="rec-t" dir="ltr">{fmtDur((now - rec) / 1000)}</span>
-            <span className="muted ell rec-l">{t('recording')}</span>
+            {recRef.current ? <RecWave levels={recRef.current.levels} /> : <span className="muted ell rec-l">{t('recording')}</span>}
             <button className="sendb on" onClick={() => stopRec(true)} aria-label="send"><Icon n="send" /></button>
           </div>
         ) : (

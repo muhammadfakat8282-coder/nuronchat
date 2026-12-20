@@ -16,13 +16,13 @@ export type ChatRow = {
   peer_id: string | null; peer_name: string | null; peer_avatar: string | null; peer_phone: string | null
   peer_seen: string | null; peer_read_at: string | null
   last_body: string | null; last_kind: string | null; last_sender: string | null; last_deleted: boolean | null
-  unread: number; muted: boolean; pinned_at?: string | null; archived?: boolean; marked_unread?: boolean
+  unread: number; muted: boolean; pinned_at?: string | null; archived?: boolean; marked_unread?: boolean; favorite?: boolean
 }
 export type Message = {
   id: string; chat_id: string; sender_id: string | null; kind: 'text' | 'image' | 'file' | 'voice' | 'video' | 'call' | 'system' | 'location' | 'poll'
   body: string; media_path: string | null; media_name: string | null; media_size: number | null; duration?: number | null; fwd?: string | null; thumb?: string | null
   reply_to: string | null; edited_at: string | null; deleted: boolean; created_at: string; expires_at?: string | null
-  link?: LinkInfo | null; poll?: Poll | null; view_once?: boolean
+  link?: LinkInfo | null; poll?: Poll | null; view_once?: boolean; wave?: string | null
   pending?: boolean; failed?: boolean; localUrl?: string; localThumb?: string
 }
 export type Poll = { options: string[]; multi: boolean }

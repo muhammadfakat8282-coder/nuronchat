@@ -68,7 +68,7 @@ export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, on
   // A row slid open to show its actions (one at a time), a chat waiting for 'delete?', the filter chips.
   const [swiped, setSwiped] = useState<{ id: string; side: 'start' | 'end' } | null>(null)
   const [askDel, setAskDel] = useState<ChatRow | null>(null)
-  const [filter, setFilter] = useState<'all' | 'unread' | 'groups'>('all')
+  const [filter, setFilter] = useState<'all' | 'unread' | 'fav' | 'groups'>('all')
   // My own changes (pin, archive, unread) show at once; the server's copy takes over once it has them.
   const [over, setOver] = useState<Record<string, Partial<ChatRow>>>({})
   useEffect(() => {
@@ -119,7 +119,7 @@ export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, on
   // Searching looks everywhere; otherwise archived chats sit in their own list. Pinned chats come first.
   const arch = (chats || []).filter((c) => c.archived)
   const inView = (q ? matches : matches.filter((c) => !!c.archived === showArch))
-    .filter((c) => q || showArch || filter === 'all' || (filter === 'groups' ? c.is_group : c.unread > 0 || !!c.marked_unread || c.id === active))
+    .filter((c) => q || showArch || filter === 'all' || (filter === 'groups' ? c.is_group : filter === 'fav' ? c.favorite || c.id === active : c.unread > 0 || !!c.marked_unread || c.id === active))
   const list = [...inView.filter((c) => c.pinned_at).sort((a, b) => b.pinned_at!.localeCompare(a.pinned_at!)), ...inView.filter((c) => !c.pinned_at)]
   useEffect(() => { if (showArch && !arch.length) setShowArch(false) }, [showArch, arch.length])
   // Pinning, archiving and new messages move chats: they glide to their new place.
@@ -138,9 +138,9 @@ export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, on
       </label>
       {!q && !showArch && (
         <div className="fchips" role="tablist">
-          {(['all', 'unread', 'groups'] as const).map((f) => (
+          {(['all', 'unread', 'fav', 'groups'] as const).map((f) => (
             <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>
-              {t(f === 'all' ? 'fAll' : f === 'unread' ? 'fUnread' : 'fGroups')}
+              {t(f === 'all' ? 'fAll' : f === 'unread' ? 'fUnread' : f === 'fav' ? 'fFav' : 'fGroups')}
             </button>
           ))}
         </div>
@@ -221,6 +221,8 @@ export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, on
             </button>
           )
         })}
+        {!q && !showArch && filter === 'fav' && !list.length && chats !== null && <p className="muted center pad">{t('favEmpty')}</p>}
+        {!q && !showArch && filter === 'unread' && !list.length && chats !== null && <p className="muted center pad">{t('unreadEmpty')}</p>}
         {q.trim().length >= 2 && !list.length && !found.length && <p className="muted center pad">{t('nothingFound')}</p>}
       </div>
       {menu && <div className="scrim clear" onClick={() => setMenu(false)} />}
@@ -244,6 +246,8 @@ export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, on
             {sheet.unread > 0 || sheet.marked_unread
               ? <button className="item" onClick={() => markRead(sheet)}><Icon n="check" /> {t('markRead')}</button>
               : <button className="item" onClick={() => setMine(sheet, { marked_unread: true })}><Icon n="chat" /> {t('markUnread')}</button>}
+            <button className="item" onClick={() => setMine(sheet, { favorite: !sheet.favorite })}>
+              <Icon n="heart" /> {t(sheet.favorite ? 'favOff' : 'favOn')}</button>
             <button className="item" onClick={() => { setMuteChat(sheet); setSheet(null) }}>
               <Icon n={sheet.muted ? 'bell' : 'bellOff'} /> {t(sheet.muted ? 'unmute' : 'mute')}</button>
             <div className="row end"><button className="btn ghost" onClick={() => setSheet(null)}>{t('cancel')}</button></div>

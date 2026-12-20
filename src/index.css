@@ -252,9 +252,10 @@ button.item:disabled { opacity: .6 }
 .voice { display: flex; align-items: center; gap: 10px; width: 230px; max-width: 100%; padding: 2px 0 }
 .vplay { width: 40px; height: 40px; border-radius: 50%; background: var(--acc); color: var(--acc-ink); display: grid; place-items: center; flex: none }
 .vplay .ic { fill: currentColor }
-.vbar { flex: 1; height: 24px; display: flex; align-items: center; cursor: pointer; touch-action: none }
-.vbar { background: linear-gradient(var(--line), var(--line)) center / 100% 4px no-repeat; border-radius: 2px }
-.vbar i { display: block; height: 4px; border-radius: 2px; background: var(--acc) }
+.vwave { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; justify-content: space-between; gap: 1.5px; cursor: pointer; touch-action: none }
+.vwave i { flex: 0 1 3px; min-width: 1.5px; border-radius: 2px; background: color-mix(in srgb, var(--mut) 55%, transparent); transition: background .15s }
+.vwave i.on { background: var(--acc) }
+.rec-w { flex: 1; min-width: 0; height: 30px; color: var(--acc) }
 .voice small { color: var(--mut); font-size: 12.5px; min-width: 34px; font-variant-numeric: tabular-nums }
 .rec { align-items: center; min-height: 44px }
 .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; animation: blink 1s infinite; flex: none }
@@ -683,3 +684,33 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 /* The lists scroll under the bar: room at the bottom, the new-chat button sits above it. */
 .side .rows, .side .panel > .pad { padding-bottom: calc(100px + env(safe-area-inset-bottom)) }
 .side .fab-wrap { bottom: calc(92px + env(safe-area-inset-bottom)) }
+
+/* Chat wallpaper (src/wall.ts). <html data-wall> picks one; swatches in Settings use the same rules. */
+:root, [data-wall='def'] { --chat-bg: var(--wall) }
+[data-wall='doodle'] { --chat-bg: var(--wall) }
+[data-wall='sky'] { --chat-bg: light-dark(#d8eaf7, #0c1a2b) }
+[data-wall='mint'] { --chat-bg: light-dark(#dbf1e6, #0b1d17) }
+[data-wall='sand'] { --chat-bg: light-dark(#f3eadb, #1d1810) }
+[data-wall='rose'] { --chat-bg: light-dark(#f7e1e7, #22111a) }
+[data-wall='lilac'] { --chat-bg: light-dark(#e9e1f7, #18122a) }
+[data-wall='slate'] { --chat-bg: light-dark(#d5dbe3, #151a22) }
+[data-wall='sunset'] { --chat-bg: linear-gradient(165deg, light-dark(#ffe0c2, #3a1d14), light-dark(#f6c3d8, #2a1230)) }
+[data-wall='ocean'] { --chat-bg: linear-gradient(165deg, light-dark(#c9edfa, #0a2233), light-dark(#d3d9fb, #141a3a)) }
+[data-wall='aurora'] { --chat-bg: linear-gradient(165deg, light-dark(#d0f4e2, #0b2620), light-dark(#d6e2fb, #101a36), light-dark(#efd8f7, #24143a)) }
+[data-wall='photo'] { --chat-bg: var(--wall-img, none) center / cover no-repeat, var(--wall) }
+.chatv { isolation: isolate; background: var(--chat-bg) }
+:root[data-wall='doodle'] .chatv::before, .wsw[data-wall='doodle']::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: color-mix(in srgb, var(--ink) 9%, transparent);
+  -webkit-mask: var(--doodle) 0 0 / 150px 150px; mask: var(--doodle) 0 0 / 150px 150px }
+.wsw[data-wall='doodle']::before { -webkit-mask-size: 60px 60px; mask-size: 60px 60px; z-index: 0 }
+:root { --doodle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 30V18a6 6 0 016-6h20a6 6 0 016 6v10a6 6 0 01-6 6H22l-8 6z'/%3E%3Cpath d='M98 30s-12-7-14-14c-1.5-5 2-9 6.5-9 3 0 5.5 2 7.5 4.5C100 9 102.5 7 105.5 7c4.5 0 8 4 6.5 9-2 7-14 14-14 14z'/%3E%3Cpath d='M128 62l3 7 7.5.7-5.7 5 1.7 7.3-6.5-3.9-6.5 3.9 1.7-7.3-5.7-5 7.5-.7z'/%3E%3Ccircle cx='60' cy='78' r='11'/%3E%3Cpath d='M55 81a6 6 0 0010 0M56 75h.01M64 75h.01'/%3E%3Cpath d='M18 92h7l3 8-4 2.5a18 18 0 008 8l2.5-4 8 3v7a3 3 0 01-3 3A30 30 0 0115 95a3 3 0 013-3z'/%3E%3Cpath d='M96 112h26M109 99v26'/%3E%3Ccircle cx='132' cy='136' r='3'/%3E%3Ccircle cx='40' cy='60' r='2.5'/%3E%3Cpath d='M70 132l8-8 8 8M78 124v14'/%3E%3Cpath d='M118 30l6 6M124 30l-6 6'/%3E%3C/svg%3E") }
+:root[data-wall='photo'][data-wall-dim] .chatv::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: light-dark(transparent, #000a) }
+.walls { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 10px; padding: 4px 6px 8px }
+.wsw { position: relative; aspect-ratio: 3 / 4.4; border-radius: 14px; background: var(--chat-bg); overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 8px 7px;
+  box-shadow: inset 0 0 0 1px var(--line); transition: transform .25s var(--spring), box-shadow .2s }
+.wsw:active { transform: scale(.94) }
+.wsw.on { box-shadow: inset 0 0 0 1px var(--line), 0 0 0 2.5px var(--side), 0 0 0 4.5px var(--acc) }
+.wsw-b { position: relative; z-index: 1; display: block; width: 62%; height: 9px; border-radius: 5px; background: var(--in); box-shadow: 0 1px 1px #0001 }
+.wsw-b.me { align-self: flex-end; width: 50%; background: var(--out) }
+.wsw-l { position: absolute; z-index: 1; inset-inline: 0; bottom: 6px; display: grid; place-items: center; font-size: 10.5px; color: var(--mut); font-style: normal }
+.wsw[data-wall='photo'] .wsw-l { inset: 0; margin: auto; width: 30px; height: 30px; border-radius: 50%; background: color-mix(in srgb, var(--side) 80%, transparent); color: var(--ink) }

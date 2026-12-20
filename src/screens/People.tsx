@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { COUNTRIES, flag, guessCountry, type Country } from '../countries'
 import { fmtDay, fmtSeen, fmtTime, LANGS, setLang, t, useLang } from '../i18n'
 import { disablePush, enablePush, pushState, refreshPush, type PushState } from '../push'
 import { Crop } from './Crop'
 import { getTheme, setTheme } from '../theme'
+import { WALLS, getWall, setWall, setWallPhoto, wallDim, setWallDim, type Wall } from '../wall'
 import { handle, loadMe, mediaUrl, sb, seenOk, setBlock, setPhotoVis, TTLS, ttlKey, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
 import { Avatar, Confirm, fmtSize, Header, Icon, MuteSheet, toast } from '../ui'
 import { ProfileForm } from './Auth'
@@ -400,6 +401,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
             ))}
           </div>
         </div>
+        <WallCard />
         <div className="card">
           <div className="item"><Icon n="lock" /> {t('privacy')}</div>
           <button className="item" role="switch" aria-checked={me.show_seen !== false} onClick={() => priv({ show_seen: me.show_seen === false, ...(me.show_seen !== false ? { last_seen: '2000-01-01T00:00:00Z' } : {}) })}>
@@ -557,5 +559,44 @@ const FileRow = ({ m }: { m: Message }) => {
       <Icon n="file" />
       <span className="mute-t"><b className="ell">{m.media_name || t('file')}</b><small className="muted" dir="ltr">{m.media_size ? fmtSize(m.media_size) : ''}</small></span>
     </a>
+  )
+}
+
+/** Settings: chat wallpaper (this device only). Each swatch is painted by the same CSS as the chat. */
+const WallCard = () => {
+  const [w, setW] = useState<Wall>(getWall)
+  const [dim, setDim] = useState(wallDim)
+  const pick = useRef<HTMLInputElement>(null)
+  const choose = (x: Wall) => {
+    if (x === 'photo') { pick.current?.click(); return }
+    setWall(x); setW(x)
+  }
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    try { await setWallPhoto(f); setW('photo') } catch { toast(t('error')) }
+  }
+  return (
+    <div className="card">
+      <div className="item"><Icon n="camera" /> {t('wallpaper')}</div>
+      <div className="walls" role="radiogroup" aria-label={t('wallpaper')}>
+        {WALLS.map((x) => (
+          <button key={x} role="radio" aria-checked={w === x} data-wall={x} className={`wsw${w === x ? ' on' : ''}`} onClick={() => choose(x)}
+            aria-label={x === 'def' ? t('wallDefault') : x === 'photo' ? t('wallPhoto') : x}>
+            <i className="wsw-b" /><i className="wsw-b me" />
+            {x === 'photo' && <span className="wsw-l"><Icon n={w === 'photo' ? 'edit' : 'plus'} size={18} /></span>}
+            {x === 'def' && <span className="wsw-l">{t('wallDefault')}</span>}
+          </button>
+        ))}
+      </div>
+      <input ref={pick} type="file" accept="image/*" hidden onChange={onFile} />
+      {w === 'photo' && (
+        <button className="item" role="switch" aria-checked={dim} onClick={() => { setWallDim(!dim); setDim(!dim) }}>
+          <span className="mute-t">{t('wallDim')}</span>
+          <span className={`tgl${dim ? ' on' : ''}`} aria-hidden="true" />
+        </button>
+      )}
+    </div>
   )
 }

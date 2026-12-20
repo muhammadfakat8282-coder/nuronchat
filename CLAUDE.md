@@ -114,6 +114,12 @@ the other way for Read-Unread / Pin; a long pull runs the outermost action; one 
 Filter chips All / Unread / Groups above the chat list.
 Floating glass tab bar: .tabbar is an absolute pill over the side column (backdrop blur), a .tb-ind lens slides to
 the active tab via --i (TABS index in App.tsx, mirrored in RTL); lists/panels get bottom padding, FAB sits above it.
+WhatsApp looks (0025): voice waveform = messages.wave (up to 48 letters a..z, loudness sampled every 100 ms while
+recording with an AnalyserNode; live bars on a canvas in the composer; old notes get a made-up wave from the id; fixed by
+guard_message_update, kept when forwarding). Favorites = chat_members.favorite (my_chats returns it), chip 'Favorites',
+toggled from the chat sheet (long press / swipe More). Chat wallpaper (src/wall.ts, this device only, localStorage
+nuronchat:wall / wallimg / walldim): <html data-wall> sets --chat-bg on .chatv; doodle pattern is an SVG mask, photo is
+shrunk to 1280 px JPEG, optional dim in dark theme; Settings swatches use the same CSS.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
