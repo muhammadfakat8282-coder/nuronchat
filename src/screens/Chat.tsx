@@ -163,6 +163,8 @@ const Voice = ({ m }: { m: Message }) => {
     if (!el.paused) return el.pause()
     if (playing && playing !== el) playing.pause()
     playing = el; audioMode('playback')
+    // A spot picked before the file had loaded: go there now.
+    if (pos > 0 && Math.abs(el.currentTime - pos) > 0.3) try { el.currentTime = pos } catch { /* not yet */ }
     el.playbackRate = speed; setRate(speed)
     // A first play() can fail on iPhone (file not loaded yet, audio still in record mode): load and try once more.
     el.play().catch(() => { el.load(); el.playbackRate = speed; el.play().catch(() => {}) })
@@ -173,23 +175,37 @@ const Voice = ({ m }: { m: Message }) => {
     setRate(speed)
     if (a.current) a.current.playbackRate = speed
   }
-  const seek = (e: React.PointerEvent<HTMLDivElement>) => {
+  // Drag along the waveform to move back or forward (like WhatsApp); a tap jumps to that spot.
+  const [drag, setDrag] = useState(false)
+  const seekTo = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = a.current
-    if (!el || !dur) return
+    const len = dur || (el && Number.isFinite(el.duration) ? el.duration : 0)
+    if (!el || !len) return
     const r = e.currentTarget.getBoundingClientRect()
-    el.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dur
-    setPos(el.currentTime)
+    const t = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * len
+    try { el.currentTime = t } catch { /* not loaded yet */ }
+    setPos(t)
   }
+  const down = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation() // not a long press on the bubble
+    if (!a.current) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDrag(true); seekTo(e)
+  }
+  const move = (e: React.PointerEvent<HTMLDivElement>) => { if (drag) { e.stopPropagation(); seekTo(e) } }
+  const up = (e: React.PointerEvent<HTMLDivElement>) => { if (drag) { e.stopPropagation(); setDrag(false) } }
   return (
     <div className="voice">
       <button className="vplay" onClick={toggle} disabled={!src} aria-label={on ? 'pause' : 'play'}><Icon n={on ? 'pause' : 'play'} /></button>
-      <div className="vwave" dir="ltr" onPointerDown={seek} role="slider" aria-valuemin={0} aria-valuemax={Math.round(dur)} aria-valuenow={Math.round(pos)}>
+      <div className={`vwave${drag ? ' drag' : ''}`} dir="ltr" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} role="slider" aria-valuemin={0} aria-valuemax={Math.round(dur)} aria-valuenow={Math.round(pos)}>
         {bars.map((b, i) => <i key={i} className={dur && (i + 0.5) / bars.length <= pos / dur ? 'on' : ''} style={{ height: `${Math.max(12, b * 100)}%` }} />)}
+        {(on || pos > 0 || drag) && dur > 0 && <b className="vdot" style={{ left: `${Math.min(100, (pos / dur) * 100)}%` }} />}
       </div>
       <small>{fmtDur(on || pos ? pos : dur)}</small>
       {(on || pos > 0) && <button className="vrate" onClick={faster} aria-label="speed">{rate}×</button>}
       {src && <audio ref={a} src={src} preload="metadata" onPlay={() => setOn(true)} onPause={() => setOn(false)}
-        onEnded={() => { setOn(false); setPos(0) }} onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)} />}
+        onEnded={() => { setOn(false); setPos(0) }} onTimeUpdate={(e) => { if (!drag) setPos(e.currentTarget.currentTime) }}
+        onLoadedMetadata={(e) => { const el = e.currentTarget; if (pos > 0 && Math.abs(el.currentTime - pos) > 0.3) el.currentTime = pos }} />}
     </div>
   )
 }

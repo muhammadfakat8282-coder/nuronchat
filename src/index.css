@@ -249,12 +249,15 @@ button.item:hover { background: color-mix(in srgb, var(--ink) 6%, transparent) }
 button.item:disabled { opacity: .6 }
 
 /* Voice messages */
-.voice { display: flex; align-items: center; gap: 10px; width: 230px; max-width: 100%; padding: 2px 0 }
+.voice { display: flex; align-items: center; gap: 10px; width: 260px; max-width: 100%; padding: 2px 0 }
 .vplay { width: 40px; height: 40px; border-radius: 50%; background: var(--acc); color: var(--acc-ink); display: grid; place-items: center; flex: none }
 .vplay .ic { fill: currentColor }
-.vwave { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; justify-content: space-between; gap: 1.5px; cursor: pointer; touch-action: none }
-.vwave i { flex: 0 1 3px; min-width: 1.5px; border-radius: 2px; background: color-mix(in srgb, var(--mut) 55%, transparent); transition: background .15s }
+.vwave { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; justify-content: space-between; gap: 1px; cursor: pointer; touch-action: none }
+.vwave i { flex: 0 1 3px; min-width: 1px; border-radius: 2px; background: color-mix(in srgb, var(--mut) 55%, transparent); transition: background .15s }
 .vwave i.on { background: var(--acc) }
+.vwave { position: relative }
+.vdot { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--acc); box-shadow: 0 1px 3px rgb(0 0 0 / .25); pointer-events: none; transition: transform .15s var(--ease) }
+.vwave.drag .vdot { transform: scale(1.35) }
 .rec-w { flex: 1; min-width: 0; height: 30px; color: var(--acc) }
 .voice small { color: var(--mut); font-size: 12.5px; min-width: 34px; font-variant-numeric: tabular-nums }
 .rec { align-items: center; min-height: 44px }
