@@ -139,6 +139,12 @@ const RecWave = ({ m }: { m: Meter }) => {
 
 // Only one voice message plays at a time. Playback speed (1x, 1.5x, 2x) is shared and remembered.
 let playing: HTMLAudioElement | null = null
+// Leaving the app (home button, other app, locked phone) stops the voice note, like WhatsApp.
+const stopVoice = () => { playing?.pause() }
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopVoice() })
+  addEventListener('pagehide', stopVoice)
+}
 let speed = Number(localStorage.getItem('nuronchat:rate')) || 1
 
 /** iPhone: while the mic is open Safari is in record mode and the next sound can come out silent (or from the
@@ -179,6 +185,8 @@ const Voice = ({ m }: { m: Message }) => {
     return () => { off = true; io.disconnect() }
   }, [m.media_path, m.localUrl])
   const a = useRef<HTMLAudioElement>(null)
+  // A removed audio element can keep playing: stop it when the bubble goes (chat closed, message deleted).
+  useEffect(() => { const el = a.current; return () => { if (el) { el.pause(); if (playing === el) playing = null } } }, [src])
   const [on, setOn] = useState(false)
   const [pos, setPos] = useState(0)
   const [rate, setRate] = useState(speed)

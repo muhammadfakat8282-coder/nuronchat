@@ -133,6 +133,9 @@ Now: voice files are fetched whole when near the screen (IntersectionObserver, v
 recording prefers AAC MP4 (audio/mp4;codecs=mp4a.40.2), then WebM Opus (Chromium's plain audio/mp4 is Opus inside).
 Voice scrub: drag on the waveform (pointer capture, stops the bubble long press) moves the spot, dot .vdot shows it;
 a spot picked before load is applied on loadedmetadata / play. Bubble 260 px so the bars fit next to the 1x button.
+Voice stops when the app is hidden (visibilitychange / pagehide) and when its bubble unmounts.
+Username field (Setup in Auth.tsx): Gboard typed words again (aaa -> 10 a) because the value was rewritten mid-composition;
+now cleaned only after compositionend / blur, inputMode email (Latin keyboard, no predictions).
 Voice hold-to-record: hold the mic = record, let go = send, slide up = lock (old tap UI), slide to the start side = cancel;
 a quick tap also starts a locked recording; pointer moves are followed on window and drawn through CSS vars (no re-render).
 App lock (src/lock.ts, screens/Lock.tsx): 4-digit passcode kept on this device (PBKDF2 hash in localStorage nuronchat:lock),

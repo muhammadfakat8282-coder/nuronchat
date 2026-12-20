@@ -9,6 +9,8 @@ const PHONE = localStorage.getItem('nuronchat:phone') === '1'
 import { configured, avatarFields, loadMe, sb, uploadAvatar, USERNAME, type Profile } from '../sb'
 import { Avatar, Icon, Logo } from '../ui'
 
+const cleanUser = (v: string) => v.replace(/[^A-Za-z0-9_@]/g, '').toLowerCase()
+
 const Langs = () => {
   const lang = useLang()
   return (
@@ -151,6 +153,7 @@ export const ProfileForm = ({ me, onDone, first }: { me: Profile; onDone?: () =>
   const [bio, setBio] = useState(me.bio)
   const [url, setUrl] = useState(me.avatar_url)
   const [user, setUser] = useState(me.username || '')
+  const composing = useRef(false)
   const [uErr, setUErr] = useState('')
   const [busy, setBusy] = useState(false)
   const uname = user.trim().replace(/^@/, '').toLowerCase()
@@ -187,8 +190,14 @@ export const ProfileForm = ({ me, onDone, first }: { me: Profile; onDone?: () =>
         <span>{t('username')}</span>
         <div className="phone" dir="ltr">
           <b>@</b>
+          {/* Android keyboards (Gboard) build a word while you type; rewriting the value in the middle of that made
+              them type the word again (aaa -> aaaaaaaaaa). So the text is cleaned only once the word is finished. */}
           <input id="puser" value={user} maxLength={33} autoCapitalize="none" autoCorrect="off" spellCheck={false}
-            onChange={(e) => { setUser(e.target.value.replace(/[^A-Za-z0-9_@]/g, '').toLowerCase()); setUErr('') }} placeholder="alex_99" />
+            autoComplete="off" inputMode="email" enterKeyHint="done"
+            onCompositionStart={() => { composing.current = true }}
+            onCompositionEnd={(e) => { composing.current = false; setUser(cleanUser(e.currentTarget.value)) }}
+            onChange={(e) => { const v = e.target.value; setUser(composing.current || (e.nativeEvent as InputEvent).isComposing ? v : cleanUser(v)); setUErr('') }}
+            onBlur={(e) => setUser(cleanUser(e.currentTarget.value))} placeholder="alex_99" />
         </div>
         <small className={uErr || (user && !uOk) ? 'err' : 'muted'}>{uErr || (user && !uOk ? t('userBad') : t('usernameHint'))}</small>
       </label>
