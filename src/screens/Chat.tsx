@@ -141,6 +141,13 @@ const RecWave = ({ m }: { m: Meter }) => {
 let playing: HTMLAudioElement | null = null
 let speed = Number(localStorage.getItem('nuronchat:rate')) || 1
 
+/** iPhone: while the mic is open Safari is in record mode and the next sound can come out silent (or from the
+ *  earpiece). Safari 16.4+ lets us say which mode we want; older browsers ignore it. */
+const audioMode = (type: 'play-and-record' | 'playback' | 'auto') => {
+  const as = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+  if (as) try { as.type = type } catch { /* not allowed */ }
+}
+
 const Voice = ({ m }: { m: Message }) => {
   const [src, setSrc] = useState(m.localUrl || '')
   useEffect(() => { if (!m.localUrl && m.media_path) mediaUrl(m.media_path).then(setSrc).catch(() => {}) }, [m.media_path, m.localUrl])
@@ -153,7 +160,12 @@ const Voice = ({ m }: { m: Message }) => {
   const toggle = () => {
     const el = a.current
     if (!el) return
-    if (el.paused) { if (playing && playing !== el) playing.pause(); playing = el; el.playbackRate = speed; setRate(speed); el.play().catch(() => {}) } else el.pause()
+    if (!el.paused) return el.pause()
+    if (playing && playing !== el) playing.pause()
+    playing = el; audioMode('playback')
+    el.playbackRate = speed; setRate(speed)
+    // A first play() can fail on iPhone (file not loaded yet, audio still in record mode): load and try once more.
+    el.play().catch(() => { el.load(); el.playbackRate = speed; el.play().catch(() => {}) })
   }
   const faster = () => {
     speed = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1
@@ -885,7 +897,8 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     if (recRef.current) return
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast(t('micDenied'))
     let stream: MediaStream
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }) } catch { return toast(t('micDenied')) }
+    audioMode('play-and-record')
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }) } catch { audioMode('auto'); return toast(t('micDenied')) }
     const mime = recMime()
     const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: mime.includes('mp4') ? 96000 : 64000 } : undefined)
     const r = { mr, chunks: [] as Blob[], stream, at: Date.now(), keep: false, levels: [] as number[], stopMeter: () => {}, last: performance.now() } as Rec
@@ -904,6 +917,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     mr.onstop = () => {
       r.stopMeter()
       stream.getTracks().forEach((x) => x.stop())
+      audioMode('auto')
       if (r.keep) sendVoice(new Blob(r.chunks, { type: mr.mimeType || mime || 'audio/webm' }), (Date.now() - r.at) / 1000, toWave(r.levels))
     }
     mr.start(250)
