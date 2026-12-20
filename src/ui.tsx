@@ -44,6 +44,7 @@ const P = {
   archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
   timer: 'M12 21a8 8 0 100-16 8 8 0 000 16zM12 9v4l2.5 2.5M9.5 2.5h5',
   status: 'M12 3a9 9 0 016.4 2.6M20.6 9.3a9 9 0 01-1.7 8.6M15 20.5a9 9 0 01-8.6-1.2M3.6 15A9 9 0 015.4 6M12 8.5v7M8.5 12h7',
+  more: 'M3.6 12a1.8 1.8 0 103.6 0 1.8 1.8 0 10-3.6 0M10.2 12a1.8 1.8 0 103.6 0 1.8 1.8 0 10-3.6 0M16.8 12a1.8 1.8 0 103.6 0 1.8 1.8 0 10-3.6 0',
   poll: 'M5 20V10M12 20V4M19 20v-7',
   info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5h.01',
 }
@@ -215,4 +216,93 @@ export const useFlip = (box: RefObject<HTMLElement | null>, key: unknown, scene:
     }
     last.current = now
   }, [key])
+}
+
+export type SwipeAct = { k: string; label: string; icon: IconName; color: string; run: () => void }
+const SW = 76
+/** A list row that slides sideways (touch or mouse) to show actions behind it, like iOS mail and WhatsApp:
+ *  `end` actions sit on the inline-end side, `start` on the other; a long pull runs the outermost one. */
+export const SwipeRow = ({ k, start, end, open, onOpen, onTap, onLong, className, children }: {
+  k: string; start: SwipeAct[]; end: SwipeAct[]; open: 'start' | 'end' | null; onOpen: (side: 'start' | 'end' | null) => void
+  onTap: () => void; onLong: () => void; className: string; children: ReactNode
+}) => {
+  const box = useRef<HTMLDivElement>(null)
+  const row = useRef<HTMLButtonElement>(null)
+  const s = useRef({ x0: 0, y0: 0, base: 0, x: 0, mode: '' as '' | 'h' | 'v', long: 0, eat: false })
+  const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl'
+  const e = rtl ? 1 : -1 // the sign of x that uncovers the end side
+  const endW = end.length * SW, startW = start.length * SW
+  const pos = open === 'end' ? e * endW : open === 'start' ? -e * startW : 0
+  const paint = (x: number, anim: boolean) => {
+    const r = row.current, b = box.current
+    if (!r || !b) return
+    s.current.x = x
+    const tr = anim ? 'transform .42s var(--slide)' : 'none'
+    r.style.transition = tr
+    r.style.transform = x ? `translateX(${x}px)` : ''
+    b.style.setProperty('--se', `${Math.max(0, x * e)}px`)
+    b.style.setProperty('--ss', `${Math.max(0, -x * e)}px`)
+    b.dataset.anim = anim ? '1' : ''
+  }
+  useLayoutEffect(() => { if (s.current.mode !== 'h') paint(pos, true) }, [pos])
+  const down = (ev: React.PointerEvent) => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return
+    Object.assign(s.current, { x0: ev.clientX, y0: ev.clientY, base: s.current.x, mode: '', eat: false })
+    clearTimeout(s.current.long)
+    if (ev.pointerType !== 'mouse') s.current.long = window.setTimeout(() => { s.current.eat = true; s.current.mode = 'v'; navigator.vibrate?.(12); onLong() }, 500)
+  }
+  const move = (ev: React.PointerEvent) => {
+    const st = s.current
+    if (!(ev.buttons & 1) && ev.pointerType === 'mouse') return
+    const dx = ev.clientX - st.x0, dy = ev.clientY - st.y0
+    if (!st.mode) {
+      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) { st.mode = 'h'; clearTimeout(st.long); row.current?.setPointerCapture(ev.pointerId) }
+      else if (Math.abs(dy) > 8) { st.mode = 'v'; clearTimeout(st.long) }
+    }
+    if (st.mode !== 'h') return
+    let x = st.base + dx
+    const toEnd = x * e > 0
+    const max = toEnd ? endW : startW
+    const m = Math.abs(x)
+    if (!max) x *= 0.15
+    else if (m > max) x = Math.sign(x) * (max + (m - max) * 0.5)
+    paint(x, false)
+  }
+  const up = () => {
+    const st = s.current
+    clearTimeout(st.long)
+    if (st.mode !== 'h') return
+    st.mode = ''; st.eat = true
+    const x = st.x, side = x * e > 0 ? 'end' : 'start'
+    const list = side === 'end' ? end : start, w = list.length * SW
+    const full = (row.current?.offsetWidth || 360) * 0.62
+    if (list.length && Math.abs(x) > full) {
+      const a = side === 'end' ? list[list.length - 1] : list[0]
+      onOpen(null); paint(0, true); navigator.vibrate?.(10); a.run(); return
+    }
+    const next = list.length && Math.abs(x) > w / 2 ? side : null
+    onOpen(next)
+    paint(next === 'end' ? e * endW : next === 'start' ? -e * startW : 0, true)
+  }
+  const acts = (list: SwipeAct[], side: 'start' | 'end') => (
+    <div className={`sw-acts sw-${side}`} aria-hidden={open !== side}>
+      {list.map((a) => (
+        <button key={a.k} tabIndex={open === side ? 0 : -1} style={{ background: a.color }} onClick={() => { onOpen(null); a.run() }}>
+          <Icon n={a.icon} size={22} /><small>{a.label}</small>
+        </button>
+      ))}
+    </div>
+  )
+  return (
+    <div ref={box} className="swipe" data-k={k}>
+      {acts(start, 'start')}
+      {acts(end, 'end')}
+      <button ref={row} className={className}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+        onClick={() => { if (s.current.eat) { s.current.eat = false; return } if (open) onOpen(null); else onTap() }}
+        onContextMenu={(ev) => { ev.preventDefault(); onLong() }}>
+        {children}
+      </button>
+    </div>
+  )
 }

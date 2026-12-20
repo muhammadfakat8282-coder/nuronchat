@@ -109,6 +109,9 @@ Motion: one curve (--ease), spring (--spring), slide (--slide) in index.css; use
 they move (pin lifts the row); pin/archive/unread apply at once (ChatList override until the server agrees); new messages
 grow in (.msg.new, kept in a ref so it is not cut); phones slide the pane in (back = other way); dialogs rise; keyframe
 name "pop" was defined twice (stickers now "stk"). prefers-reduced-motion turns it all off.
+Swipe rows (SwipeRow in ui.tsx, iOS/WhatsApp style): pull toward the end side for More / Delete (for me) / Archive,
+the other way for Read-Unread / Pin; a long pull runs the outermost action; one row open at a time, scroll closes it.
+Filter chips All / Unread / Groups above the chat list.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.

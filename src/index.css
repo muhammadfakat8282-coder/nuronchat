@@ -646,3 +646,23 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
   [dir='rtl'] .app:not(.has-pane) .side { animation-name: sideInR }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
+
+/* Swipe actions on chat rows (SwipeRow in ui.tsx) and the filter chips. */
+:root { --sw-grey: #8a8f98; --sw-red: #e5484d; --sw-green: #2f9e5b; --sw-blue: var(--acc) }
+.swipe { position: relative; overflow: hidden; border-radius: 14px; --se: 0px; --ss: 0px }
+.swipe > .chat { position: relative; z-index: 1; background: var(--side); touch-action: pan-y; will-change: transform }
+.swipe > .chat.on { background: color-mix(in srgb, var(--acc) 16%, var(--side)) }
+.sw-acts { position: absolute; top: 0; bottom: 0; display: flex; overflow: hidden }
+.sw-end { inset-inline-end: 0; width: var(--se); flex-direction: row }
+.sw-start { inset-inline-start: 0; width: var(--ss) }
+.swipe[data-anim='1'] .sw-acts { transition: width .42s var(--slide) }
+.sw-acts button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #fff; font-weight: 600; overflow: hidden; white-space: nowrap }
+.sw-acts button small { font-size: 12px }
+.sw-acts button:active { filter: brightness(.9) }
+.fchips { display: flex; gap: 8px; padding: 2px 14px 8px; overflow-x: auto; scrollbar-width: none; flex: none }
+.fchips::-webkit-scrollbar { display: none }
+.fchips button { padding: 6px 14px; border-radius: 99px; border: 1px solid var(--line); color: var(--mut); font-weight: 600; font-size: 14px; white-space: nowrap; transition: background .25s, color .25s, border-color .25s, transform .14s var(--ease) }
+.fchips button.on { background: color-mix(in srgb, var(--acc) 16%, transparent); border-color: transparent; color: var(--acc) }
+.fchips button:active { transform: scale(.95) }
+@media (hover: hover) { .swipe > .chat:hover { background: color-mix(in srgb, var(--card) 100%, var(--side)) } }
+.swipe > .chat:active { background: color-mix(in srgb, var(--ink) 6%, var(--side)) }
