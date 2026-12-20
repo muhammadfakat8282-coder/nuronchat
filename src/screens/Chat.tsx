@@ -86,34 +86,54 @@ const waveBars = (m: Message) => {
   return Array.from({ length: 40 }, () => { h = (h * 1103515245 + 12345) >>> 0; return 0.25 + ((h >>> 16) % 100) / 220 })
 }
 
-/** The live waveform while recording: the last few seconds of loudness, drawn every frame. */
-const RecWave = ({ levels }: { levels: number[] }) => {
+type Meter = { levels: number[]; an?: AnalyserNode; buf?: Float32Array<ArrayBuffer>; last: number }
+type Rec = { mr: MediaRecorder; chunks: Blob[]; stream: MediaStream; at: number; keep: boolean; stopMeter: () => void } & Meter
+const rms = (an: AnalyserNode, buf: Float32Array<ArrayBuffer>) => {
+  an.getFloatTimeDomainData(buf)
+  let s = 0
+  for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i]
+  return Math.sqrt(s / buf.length)
+}
+
+/** The live waveform while recording: bars glide left every frame and the newest bar follows the voice at once. */
+const RecWave = ({ m }: { m: Meter }) => {
   const c = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
-    let raf = 0
-    const draw = () => {
+    let raf = 0, color = '', w = 0, h = 0, g: CanvasRenderingContext2D | null = null, live = 0
+    const size = () => {
       const el = c.current
-      if (el) {
-        const dpr = devicePixelRatio || 1
-        const w = el.clientWidth, h = el.clientHeight
-        if (el.width !== Math.round(w * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr) }
-        const g = el.getContext('2d')!
-        g.setTransform(dpr, 0, 0, dpr, 0, 0)
+      if (!el) return
+      const dpr = devicePixelRatio || 1
+      w = el.clientWidth; h = el.clientHeight
+      el.width = Math.round(w * dpr); el.height = Math.round(h * dpr)
+      g = el.getContext('2d'); g?.setTransform(dpr, 0, 0, dpr, 0, 0)
+      color = getComputedStyle(el).color
+    }
+    size()
+    const ro = new ResizeObserver(size)
+    if (c.current) ro.observe(c.current)
+    const bar = (x: number, v: number) => {
+      const bh = Math.max(3, Math.min(1, v * 2.4) * h)
+      g!.fillRect(x, (h - bh) / 2, 2.5, bh)
+    }
+    const draw = () => {
+      if (g && w) {
         g.clearRect(0, 0, w, h)
-        g.fillStyle = getComputedStyle(el).color
-        const n = Math.floor(w / 4)
-        const lv = levels.slice(-n)
-        lv.forEach((v, i) => {
-          const bh = Math.max(3, Math.min(1, v * 2.2) * h)
-          const x = w - (lv.length - i) * 4
-          g.beginPath(); g.roundRect(x, (h - bh) / 2, 2.5, bh, 1.25); g.fill()
-        })
+        g.fillStyle = color
+        // Live level, eased so the newest bar moves smoothly between samples.
+        if (m.an && m.buf) live += (rms(m.an, m.buf) - live) * 0.5
+        const shift = Math.min(1, (performance.now() - m.last) / 100) * 4
+        const n = Math.ceil(w / 4) + 1
+        const lv = m.levels.slice(-n)
+        // The bar being formed slides in from the edge and takes the place of the next sample.
+        for (let i = 0; i < lv.length; i++) bar(w + 1.5 - (lv.length - i) * 4 - shift, lv[i])
+        bar(w + 1.5 - shift, live)
       }
       raf = requestAnimationFrame(draw)
     }
     raf = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(raf)
-  }, [levels])
+    return () => { cancelAnimationFrame(raf); ro.disconnect() }
+  }, [m])
   return <canvas ref={c} className="rec-w" dir="ltr" aria-hidden="true" />
 }
 
@@ -444,7 +464,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const cleared = useRef('1970-01-01T00:00:00Z')
   const [rec, setRec] = useState<number | null>(null)
   const [now, setNow] = useState(0)
-  const recRef = useRef<{ mr: MediaRecorder; chunks: Blob[]; stream: MediaStream; at: number; keep: boolean; levels: number[]; stopMeter: () => void } | null>(null)
+  const recRef = useRef<Rec | null>(null)
 
   const byId = useMemo(() => new Map(members.map((m) => [m.user_id, m.profiles])), [members])
   // @username -> person, for mentions in groups.
@@ -865,10 +885,10 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     if (recRef.current) return
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast(t('micDenied'))
     let stream: MediaStream
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }) } catch { return toast(t('micDenied')) }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }) } catch { return toast(t('micDenied')) }
     const mime = recMime()
-    const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined)
-    const r = { mr, chunks: [] as Blob[], stream, at: Date.now(), keep: false, levels: [] as number[], stopMeter: () => {} }
+    const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: mime.includes('mp4') ? 96000 : 64000 } : undefined)
+    const r = { mr, chunks: [] as Blob[], stream, at: Date.now(), keep: false, levels: [] as number[], stopMeter: () => {}, last: performance.now() } as Rec
     // Loudness every 100 ms, for the live bars and the waveform sent with the note.
     try {
       const ac = new AudioContext()
@@ -876,12 +896,8 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
       an.fftSize = 1024
       ac.createMediaStreamSource(stream).connect(an)
       const buf = new Float32Array(an.fftSize)
-      const tick = setInterval(() => {
-        an.getFloatTimeDomainData(buf)
-        let s = 0
-        for (const v of buf) s += v * v
-        r.levels.push(Math.sqrt(s / buf.length))
-      }, 100)
+      r.an = an; r.buf = buf
+      const tick = setInterval(() => { r.levels.push(rms(an, buf)); r.last = performance.now() }, 100)
       r.stopMeter = () => { clearInterval(tick); ac.close().catch(() => {}) }
     } catch { /* no Web Audio: a made-up waveform is shown */ }
     mr.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data) }
@@ -1217,7 +1233,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
               <button className="icon danger" onClick={() => stopRec(false)} aria-label={t('cancel')}><Icon n="trash" /></button>
               <span className="rec-dot" />
               <span className="rec-t" dir="ltr">{fmtDur((now - rec) / 1000)}</span>
-              {recRef.current ? <RecWave levels={recRef.current.levels} /> : <span className="muted ell rec-l">{t('recording')}</span>}
+              {recRef.current ? <RecWave m={recRef.current} /> : <span className="muted ell rec-l">{t('recording')}</span>}
               <button className="sendb on" onClick={() => stopRec(true)} aria-label="send"><Icon n="send" /></button>
             </div>
           )

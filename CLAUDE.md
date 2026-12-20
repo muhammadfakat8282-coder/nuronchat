@@ -124,6 +124,8 @@ Scheduled messages (0026): table scheduled (own rows only; 100 per person via tr
 recursed), pg_cron job 'nuronchat-scheduled' every minute runs send_scheduled() (security definer, not callable over the
 API) which turns due rows into normal text messages (still a member, not blocked). Client: long press / right click on
 send, or attach menu 'Schedule'; bar above the composer lists them (send now / delete).
+Voice quality: mono, echo/noise/gain on, 64 kbps Opus (webm) or 96 kbps AAC (mp4, iPhone); 32 kbps AAC sounded bad.
+Live rec wave (RecWave): reads the analyser every frame, bars glide by sub-pixel shift, colour/size cached (no per-frame getComputedStyle).
 Voice hold-to-record: hold the mic = record, let go = send, slide up = lock (old tap UI), slide to the start side = cancel;
 a quick tap also starts a locked recording; pointer moves are followed on window and drawn through CSS vars (no re-render).
 App lock (src/lock.ts, screens/Lock.tsx): 4-digit passcode kept on this device (PBKDF2 hash in localStorage nuronchat:lock),
