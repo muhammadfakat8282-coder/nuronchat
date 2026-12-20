@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { LockScreen } from './screens/Lock'
 import { watchCalls } from './call'
 import { setGroupCallMe, watchGroupCalls } from './gcall'
 import { t, useLang } from './i18n'
@@ -193,5 +194,5 @@ export default function App() {
   else if (!me) body = <div className="boot"><Logo size={72} /></div>
   else if (!me.name || !me.username) body = <Setup me={me} />
   else body = <Main me={me} />
-  return <>{body}<Toasts /></>
+  return <>{body}{session && me && <LockScreen />}<Toasts /></>
 }

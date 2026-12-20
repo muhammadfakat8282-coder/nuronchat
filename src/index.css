@@ -714,3 +714,56 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .wsw-b.me { align-self: flex-end; width: 50%; background: var(--out) }
 .wsw-l { position: absolute; z-index: 1; inset-inline: 0; bottom: 6px; display: grid; place-items: center; font-size: 10.5px; color: var(--mut); font-style: normal }
 .wsw[data-wall='photo'] .wsw-l { inset: 0; margin: auto; width: 30px; height: 30px; border-radius: 50%; background: color-mix(in srgb, var(--side) 80%, transparent); color: var(--ink) }
+
+/* Hold the mic to record (slide up = lock, slide to the start side = cancel) */
+.sendb.mic { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+.rec.holding { position: relative; --sgn: 1 }
+[dir='rtl'] .rec.holding { --sgn: -1 }
+.rec-hint { flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--mut); font-size: 14.5px; white-space: nowrap;
+  translate: calc(var(--dx, 0px) * var(--sgn)) 0; animation: hintNudge 1.4s ease-in-out infinite }
+@keyframes hintNudge { 50% { transform: translateX(calc(-6px * var(--sgn))) } }
+.rec-mic { width: 58px; height: 58px; margin: -8px 0; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: var(--acc); color: var(--acc-ink); box-shadow: 0 6px 20px color-mix(in srgb, var(--acc) 45%, transparent);
+  translate: calc(var(--dx, 0px) * var(--sgn)) var(--dy, 0px); scale: 1.12; animation: popIn .3s var(--spring) }
+.rec-lock { position: absolute; inset-inline-end: 6px; bottom: calc(100% + 12px); width: 40px; padding: 10px 0 8px; border-radius: 20px; display: grid; justify-items: center; gap: 4px;
+  background: var(--side); color: var(--mut); box-shadow: 0 4px 18px #0002, 0 0 0 1px var(--line); animation: rise .3s var(--spring);
+  translate: 0 calc(var(--dy, 0px) * .5) }
+.rec-lock .ic:last-child { animation: lockBob 1.2s ease-in-out infinite }
+@keyframes lockBob { 50% { transform: translateY(-3px) } }
+
+/* Scheduled messages */
+.sched-bar { display: flex; align-items: center; gap: 8px; width: calc(100% - 12px); margin: 0 6px 6px; padding: 8px 12px; border-radius: 12px; font-size: 14px;
+  background: color-mix(in srgb, var(--acc) 12%, transparent); color: var(--acc); text-align: start; animation: sheetUp .26s var(--ease) }
+.scheddlg textarea { width: 100%; resize: vertical; min-height: 70px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit }
+.scheddlg h3, .schedlist h3 { display: flex; align-items: center; gap: 8px }
+.scheddlg .langs small { opacity: .75 }
+.scheddlg input[type='datetime-local'] { color-scheme: inherit }
+.sched-at { margin: 0; font-size: 14px }
+.sched-at.bad { color: #e5484d }
+.schedlist { max-height: 80vh; overflow-y: auto }
+.sched-it { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line) }
+.sched-b { flex: 1; min-width: 0 }
+.sched-b p { margin: 0 0 2px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 4.5em; overflow: hidden }
+
+/* App lock */
+.lockscr { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+  background: radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--acc) 16%, transparent), transparent 60%), var(--bg); animation: fade .2s }
+.lockscr.setup { z-index: 70 }
+.lock-close { position: absolute; top: calc(12px + env(safe-area-inset-top)); inset-inline-start: 12px }
+.lock-logo { filter: drop-shadow(0 10px 26px color-mix(in srgb, var(--acc) 40%, transparent)) }
+.pinpad { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(300px, 100%) }
+.pinpad h2 { margin: 6px 0 0; font-size: 21px }
+.pinpad > p { margin: 0; min-height: 1.4em; font-size: 14px }
+.pin-dots { display: flex; gap: 18px; margin: 14px 0 22px }
+.pin-dots i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px var(--mut); transition: background .15s, box-shadow .15s, transform .2s var(--spring) }
+.pin-dots i.on { background: var(--acc); box-shadow: inset 0 0 0 1.6px var(--acc); transform: scale(1.12) }
+.pin-dots.shake { animation: shake .42s }
+@keyframes shake { 15%, 55% { transform: translateX(-10px) } 35%, 75% { transform: translateX(10px) } }
+.pin-keys { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px 22px; justify-content: center }
+.pin-keys button { width: 76px; height: 76px; border-radius: 50%; font-size: 30px; font-weight: 500; background: var(--card); color: var(--ink); display: grid; place-items: center;
+  transition: background .15s, transform .12s var(--ease) }
+.pin-keys button:active { background: color-mix(in srgb, var(--acc) 22%, var(--card)); transform: scale(.93) }
+.pin-keys .pin-x { background: none; color: var(--mut) }
+.pin-keys .pin-x:disabled { opacity: .3 }
+@media (max-height: 640px) { .pin-keys { grid-template-columns: repeat(3, 64px); gap: 10px 18px } .pin-keys button { width: 64px; height: 64px; font-size: 26px } .lock-logo { display: none } }

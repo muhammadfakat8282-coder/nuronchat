@@ -4,6 +4,8 @@ import { fmtDay, fmtSeen, fmtTime, LANGS, setLang, t, useLang } from '../i18n'
 import { disablePush, enablePush, pushState, refreshPush, type PushState } from '../push'
 import { Crop } from './Crop'
 import { getTheme, setTheme } from '../theme'
+import { bioAvailable, clearLock, disableBio, enableBio, getLock, setAfter, useLockCfg } from '../lock'
+import { PinSetup } from './Lock'
 import { WALLS, getWall, setWall, setWallPhoto, wallDim, setWallDim, type Wall } from '../wall'
 import { handle, loadMe, mediaUrl, sb, seenOk, setBlock, setPhotoVis, TTLS, ttlKey, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
 import { Avatar, Confirm, fmtSize, Header, Icon, MuteSheet, toast } from '../ui'
@@ -364,6 +366,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
       const { error } = await sb.rpc('delete_my_account')
       if (error) throw error
       localStorage.removeItem('nuronchat:urls')
+      clearLock()
       await sb.auth.signOut({ scope: 'local' })
     } catch { toast(t('error')) }
   }
@@ -402,6 +405,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
           </div>
         </div>
         <WallCard />
+        <LockCard />
         <div className="card">
           <div className="item"><Icon n="lock" /> {t('privacy')}</div>
           <button className="item" role="switch" aria-checked={me.show_seen !== false} onClick={() => priv({ show_seen: me.show_seen === false, ...(me.show_seen !== false ? { last_seen: '2000-01-01T00:00:00Z' } : {}) })}>
@@ -444,7 +448,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
         <p className="muted center small">Nuronchat · Nuronix</p>
       </div>
       {del && <Confirm text={t('deleteAccountConfirm')} ok={t('deleteForGood')} onOk={removeAccount} onClose={() => setDel(false)} />}
-      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); await sb.auth.signOut(); localStorage.removeItem('nuronchat:urls') }} onClose={() => setAsk(false)} />}
+      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); clearLock(); await sb.auth.signOut(); localStorage.removeItem('nuronchat:urls') }} onClose={() => setAsk(false)} />}
     </section>
   )
 }
@@ -597,6 +601,48 @@ const WallCard = () => {
           <span className={`tgl${dim ? ' on' : ''}`} aria-hidden="true" />
         </button>
       )}
+    </div>
+  )
+}
+
+/** Settings: app lock (passcode on this device, optional Face ID / fingerprint, when to lock). */
+const LockCard = () => {
+  useLockCfg()
+  const cfg = getLock()
+  const [setup, setSetup] = useState<null | 'new' | 'change'>(null)
+  const [bio, setBio] = useState(false)
+  useEffect(() => { bioAvailable().then(setBio) }, [])
+  const toggleBio = async () => {
+    if (cfg?.bio) { disableBio(); return }
+    try { if (!(await enableBio())) toast(t('error')) } catch { toast(t('bioFail')) }
+  }
+  return (
+    <div className="card">
+      <button className="item" role="switch" aria-checked={!!cfg} onClick={() => (cfg ? clearLock() : setSetup('new'))}>
+        <Icon n="lock" />
+        <span className="mute-t">{t('appLock')}<small className="muted">{t('appLockHint')}</small></span>
+        <span className={`tgl${cfg ? ' on' : ''}`} aria-hidden="true" />
+      </button>
+      {cfg && (
+        <>
+          {bio && (
+            <button className="item" role="switch" aria-checked={!!cfg.bio} onClick={toggleBio}>
+              <Icon n="faceid" /><span className="mute-t">{t('useBio')}</span>
+              <span className={`tgl${cfg.bio ? ' on' : ''}`} aria-hidden="true" />
+            </button>
+          )}
+          <div className="item"><Icon n="timer" /> {t('lockAfter')}</div>
+          <div className="langs">
+            {([0, 60, 900, 3600] as const).map((s) => (
+              <button key={s} className={cfg.after === s ? 'on' : ''} onClick={() => setAfter(s)}>
+                {t(s === 0 ? 'lockNow' : s === 60 ? 'lock1m' : s === 900 ? 'lock15m' : 'lock1h')}
+              </button>
+            ))}
+          </div>
+          <button className="item" onClick={() => setSetup('change')}><Icon n="edit" /> {t('changePin')}</button>
+        </>
+      )}
+      {setup && <PinSetup check={setup === 'change'} onDone={() => { setSetup(null); toast(t('pinSaved')) }} onClose={() => setSetup(null)} />}
     </div>
   )
 }

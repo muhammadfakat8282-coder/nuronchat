@@ -120,6 +120,16 @@ guard_message_update, kept when forwarding). Favorites = chat_members.favorite (
 toggled from the chat sheet (long press / swipe More). Chat wallpaper (src/wall.ts, this device only, localStorage
 nuronchat:wall / wallimg / walldim): <html data-wall> sets --chat-bg on .chatv; doodle pattern is an SVG mask, photo is
 shrunk to 1280 px JPEG, optional dim in dark theme; Settings swatches use the same CSS.
+Scheduled messages (0026): table scheduled (own rows only; 100 per person via trigger, a policy counting its own table
+recursed), pg_cron job 'nuronchat-scheduled' every minute runs send_scheduled() (security definer, not callable over the
+API) which turns due rows into normal text messages (still a member, not blocked). Client: long press / right click on
+send, or attach menu 'Schedule'; bar above the composer lists them (send now / delete).
+Voice hold-to-record: hold the mic = record, let go = send, slide up = lock (old tap UI), slide to the start side = cancel;
+a quick tap also starts a locked recording; pointer moves are followed on window and drawn through CSS vars (no re-render).
+App lock (src/lock.ts, screens/Lock.tsx): 4-digit passcode kept on this device (PBKDF2 hash in localStorage nuronchat:lock),
+optional Face ID / fingerprint through a WebAuthn platform passkey (only used as a local "is it you?"), lock after
+immediately / 1 min (default) / 15 min / 1 h away; 5 wrong tries = 30 s wait; forgot = sign out (clears the lock).
+Calls still ring over the lock screen (z-index 55 < call screens).
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.

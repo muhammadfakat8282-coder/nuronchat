@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { fmtDay, fmtSeen, fmtTime, getLang, t, useLang } from '../i18n'
+import { fmtDay, fmtSeen, fmtTime, getLang, t, useLang, type Key } from '../i18n'
 import { mediaUrl, sb, type Poll, seenOk, setBlock, shrink, sysKey, ttlKey, useBlocked, useOnline, type ChatRow, type LinkInfo, type Member, type Message, type Profile } from '../sb'
 import { Avatar, fmtSize, Header, Hi, Icon, Ticks, toast } from '../ui'
 import { callText, startCall } from '../call'
@@ -328,6 +328,59 @@ const PollDlg = ({ onSend, onClose }: { onSend: (q: string, p: Poll) => void; on
     </div>
   )
 }
+type Sched = { id: string; body: string; send_at: string; reply_to: string | null }
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const localInput = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+const fmtWhen = (d: Date) => `${fmtDay(d)} ${fmtTime(d)}`
+
+/** Write a message now, the server sends it at the chosen time. Quick picks plus any date and time. */
+const SchedDlg = ({ text, onSave, onClose }: { text: string; onSave: (body: string, at: Date) => Promise<boolean>; onClose: () => void }) => {
+  const [body, setBody] = useState(text)
+  const [busy, setBusy] = useState(false)
+  const now = new Date()
+  const quick: { k: Key; at: Date }[] = []
+  const h1 = new Date(now.getTime() + 3600_000); h1.setSeconds(0, 0)
+  quick.push({ k: 'in1h', at: h1 })
+  const tonight = new Date(now); tonight.setHours(21, 0, 0, 0)
+  if (tonight.getTime() - now.getTime() > 30 * 60_000) quick.push({ k: 'tonight', at: tonight })
+  const tmr = new Date(now); tmr.setDate(now.getDate() + 1); tmr.setHours(9, 0, 0, 0)
+  quick.push({ k: 'tomorrow9', at: tmr })
+  const [at, setAt] = useState<Date>(quick[0].at)
+  const [custom, setCustom] = useState('')
+  const ok = body.trim() && at.getTime() > Date.now() + 30_000
+  const save = async () => {
+    if (!ok || busy) return
+    setBusy(true)
+    if (!(await onSave(body.trim().slice(0, 4096), at))) setBusy(false)
+  }
+  return (
+    <div className="scrim" onClick={onClose}>
+      <form className="dlg scheddlg" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); save() }}>
+        <h3><Icon n="timer" /> {t('schedule')}</h3>
+        <textarea dir="auto" rows={3} value={body} maxLength={4096} placeholder={t('message')} autoFocus={!text} onChange={(e) => setBody(e.target.value)} />
+        <div className="langs">
+          {quick.map((q) => (
+            <button type="button" key={q.k} className={!custom && at.getTime() === q.at.getTime() ? 'on' : ''} onClick={() => { setCustom(''); setAt(q.at) }}>
+              {t(q.k)}<small> · {fmtTime(q.at)}</small>
+            </button>
+          ))}
+        </div>
+        <label className="field"><span>{t('pickTime')}</span>
+          <input type="datetime-local" dir="ltr" value={custom} min={localInput(new Date(Date.now() + 60_000))}
+            onChange={(e) => { setCustom(e.target.value); const d = new Date(e.target.value); if (!isNaN(d.getTime())) setAt(d) }} />
+        </label>
+        <p className={`muted sched-at${at.getTime() <= Date.now() + 30_000 ? ' bad' : ''}`}>
+          {at.getTime() <= Date.now() + 30_000 ? t('schedPast') : t('schedFor', { t: fmtWhen(at) })}
+        </p>
+        <div className="row end">
+          <button type="button" className="btn ghost" onClick={onClose}>{t('cancel')}</button>
+          <button className="btn" disabled={!ok || busy}>{t('schedule')}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
 const setReact = (all: Record<string, Record<string, string>>, msg: string, user: string, emoji: string | null) => {
   const cur = { ...(all[msg] || {}) }
   if (emoji) cur[user] = emoji
@@ -673,6 +726,42 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
       () => toast(t('locDenied')), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 })
   }
   const [pollDlg, setPollDlg] = useState(false)
+  // Scheduled messages of mine in this chat (the server sends them, see 0026).
+  const [sched, setSched] = useState<Sched[]>([])
+  const [schedDlg, setSchedDlg] = useState<string | null>(null)
+  const [schedList, setSchedList] = useState(false)
+  useEffect(() => {
+    let live = true
+    const load = () => sb.from('scheduled').select('id, body, send_at, reply_to').eq('chat_id', chat.id).order('send_at')
+      .then(({ data }) => { if (live) setSched((data as Sched[]) || []) })
+    load()
+    const ch = sb.channel(`sched:${chat.id}:${me.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'scheduled', filter: `sender_id=eq.${me.id}` }, load)
+      .subscribe()
+    const id = setInterval(load, 60_000)
+    return () => { live = false; clearInterval(id); sb.removeChannel(ch) }
+  }, [chat.id, me.id])
+  useEffect(() => { if (!sched.length) setSchedList(false) }, [sched.length])
+  const saveSched = async (body: string, at: Date) => {
+    const { data, error } = await sb.from('scheduled').insert({ chat_id: chat.id, body, send_at: at.toISOString(), reply_to: reply?.id || null }).select('id, body, send_at, reply_to').single()
+    if (error) { toast(t('error')); return false }
+    setSched((s) => [...s.filter((x) => x.id !== data.id), data as Sched].sort((a, b) => a.send_at.localeCompare(b.send_at)))
+    setSchedDlg(null); setReply(null)
+    if (text.trim() === body || text.trim() === body.trim()) { setText(''); if (input.current) { input.current.value = ''; grow(input.current) } }
+    toast(t('schedFor', { t: fmtWhen(at) }))
+    return true
+  }
+  const unSched = async (s: Sched) => {
+    setSched((xs) => xs.filter((x) => x.id !== s.id))
+    const { data } = await sb.from('scheduled').delete().eq('id', s.id).select('id')
+    return !!data?.length
+  }
+  const sendSchedNow = async (s: Sched) => {
+    if (!(await unSched(s))) return
+    await insert({ ...base(), body: s.body, reply_to: s.reply_to })
+  }
+  // Long press (or right click) on the send button opens 'schedule'.
+  const sendHold = useRef<{ timer: number; fired: boolean }>({ timer: 0, fired: false })
   const sendPoll = (q: string, poll: Poll) => { setPollDlg(false); setReply(null); stick.current = true; insert({ ...base(), kind: 'poll', body: q, poll }) }
   const sendSticker = async (e: string) => {
     setTray(false); setReply(null)
@@ -798,6 +887,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     mr.start(250)
     recRef.current = r
     setRec(r.at); setNow(Date.now())
+    if (holdCancel.current) { holdCancel.current = false; stopRec(false) }
   }
   const stopRec = (keep: boolean) => {
     const r = recRef.current
@@ -812,6 +902,42 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   }, [rec])
   // Leaving the chat throws an unfinished recording away.
   useEffect(() => () => stopRec(false), [chat.id])
+  // Hold the mic to record: let go to send, slide up to lock (hands free), slide toward the start side to cancel.
+  // A quick tap also starts a locked recording.
+  const [holding, setHolding] = useState(false)
+  const holdEl = useRef<HTMLDivElement>(null)
+  const holdCancel = useRef(false)
+  const micDown = (e: React.PointerEvent) => {
+    if (e.button > 0 || recRef.current) return
+    e.preventDefault()
+    const x0 = e.clientX, y0 = e.clientY, t0 = Date.now()
+    const sgn = document.documentElement.dir === 'rtl' ? -1 : 1
+    let done = false
+    holdCancel.current = false
+    setHolding(true)
+    navigator.vibrate?.(10)
+    startRec()
+    const move = (ev: PointerEvent) => {
+      const dx = (ev.clientX - x0) * sgn, dy = ev.clientY - y0
+      if (dy < -90) return finish('lock')
+      if (dx < -120) return finish('cancel')
+      const el = holdEl.current
+      if (el) { el.style.setProperty('--dx', `${Math.min(0, dx)}px`); el.style.setProperty('--dy', `${Math.min(0, Math.max(dy, -90))}px`) }
+    }
+    const up = () => finish(Date.now() - t0 < 350 ? 'lock' : 'send')
+    const cancel = () => finish('lock')
+    const finish = (how: 'send' | 'lock' | 'cancel') => {
+      if (done) return
+      done = true
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel)
+      setHolding(false)
+      if (how === 'lock') navigator.vibrate?.(10)
+      // Still asking for the microphone: a cancel waits for the recording to start, anything else keeps it locked.
+      if (how === 'cancel') { if (recRef.current) stopRec(false); else holdCancel.current = true }
+      else if (how === 'send' && recRef.current) stopRec(true)
+    }
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', cancel)
+  }
 
   // Try a failed message again; a photo, video or voice note is uploaded again first (an existing file is fine).
   const retry = async (m: Message) => {
@@ -1068,13 +1194,23 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
             <button className="btn ghost" onClick={() => chat.peer_id && setBlock(chat.peer_id, false).catch(() => toast(t('error')))}>{t('unblock')}</button>
           </div>
         ) : rec !== null ? (
-          <div className="row rec">
-            <button className="icon danger" onClick={() => stopRec(false)} aria-label={t('cancel')}><Icon n="trash" /></button>
-            <span className="rec-dot" />
-            <span className="rec-t" dir="ltr">{fmtDur((now - rec) / 1000)}</span>
-            {recRef.current ? <RecWave levels={recRef.current.levels} /> : <span className="muted ell rec-l">{t('recording')}</span>}
-            <button className="sendb on" onClick={() => stopRec(true)} aria-label="send"><Icon n="send" /></button>
-          </div>
+          holding ? (
+            <div className="row rec holding" ref={holdEl}>
+              <span className="rec-dot" />
+              <span className="rec-t" dir="ltr">{fmtDur((now - rec) / 1000)}</span>
+              <span className="rec-hint"><span className="flip"><Icon n="back" size={16} /></span> {t('slideCancel')}</span>
+              <span className="rec-lock" aria-hidden="true"><Icon n="lock" size={18} /><Icon n="up" size={14} /></span>
+              <span className="rec-mic" aria-hidden="true"><Icon n="mic" /></span>
+            </div>
+          ) : (
+            <div className="row rec">
+              <button className="icon danger" onClick={() => stopRec(false)} aria-label={t('cancel')}><Icon n="trash" /></button>
+              <span className="rec-dot" />
+              <span className="rec-t" dir="ltr">{fmtDur((now - rec) / 1000)}</span>
+              {recRef.current ? <RecWave levels={recRef.current.levels} /> : <span className="muted ell rec-l">{t('recording')}</span>}
+              <button className="sendb on" onClick={() => stopRec(true)} aria-label="send"><Icon n="send" /></button>
+            </div>
+          )
         ) : (
         <>
         {sugg.length > 0 && (
@@ -1087,6 +1223,11 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
             ))}
           </div>
         )}
+        {sched.length > 0 && !editing && (
+          <button className="sched-bar" onClick={() => setSchedList(true)}>
+            <Icon n="timer" size={18} /> <span className="ell">{t('schedN', { n: sched.length })} · {fmtWhen(new Date(sched[0].send_at))}</span>
+          </button>
+        )}
         {draft && !editing && text.includes(draft.url) && <LinkCard l={draft} onClose={() => { setNoLink(draft.url); setDraft(null) }} />}
         {att && !editing && (
           <div className="attach">
@@ -1095,6 +1236,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
             </label>
             <button className="item" onClick={sendLocation}><Icon n="place" /> {t('sendLocation')}</button>
             <button className="item" onClick={() => { setAtt(false); setPollDlg(true) }}><Icon n="poll" /> {t('poll')}</button>
+            <button className="item" onClick={() => { setAtt(false); setSchedDlg(text) }}><Icon n="timer" /> {t('schedule')}</button>
           </div>
         )}
         {tray && !editing && (
@@ -1115,11 +1257,16 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files) } }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); send() } if (e.key === 'Escape') { setReply(null); setEditing(null) } }} />
           {text.trim() || editing ? (
-            <button className={`sendb${text.trim() ? ' on' : ''}`} onClick={send} disabled={!text.trim()} aria-label={editing ? t('save') : 'send'}>
+            <button className={`sendb${text.trim() ? ' on' : ''}`} disabled={!text.trim()} aria-label={editing ? t('save') : 'send'}
+              onClick={() => { if (sendHold.current.fired) { sendHold.current.fired = false; return } send() }}
+              onPointerDown={() => { if (editing) return; sendHold.current.fired = false; clearTimeout(sendHold.current.timer); sendHold.current.timer = window.setTimeout(() => { sendHold.current.fired = true; navigator.vibrate?.(15); setSchedDlg(text) }, 450) }}
+              onPointerUp={() => clearTimeout(sendHold.current.timer)} onPointerLeave={() => clearTimeout(sendHold.current.timer)}
+              onContextMenu={(e) => { e.preventDefault(); clearTimeout(sendHold.current.timer); if (!editing) { sendHold.current.fired = false; setSchedDlg(text) } }}>
               <Icon n={editing ? 'check' : 'send'} />
             </button>
           ) : (
-            <button className="sendb" onClick={startRec} aria-label={t('voice')}><Icon n="mic" /></button>
+            <button className="sendb mic" onPointerDown={micDown} onClick={(e) => { if (e.detail === 0) startRec() }} onContextMenu={(e) => e.preventDefault()}
+              aria-label={t('voice')} title={t('holdToRecord')}><Icon n="mic" /></button>
           )}
         </div>
         </>
@@ -1213,6 +1360,22 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
         </div>
       )}
       {pollDlg && <PollDlg onSend={sendPoll} onClose={() => setPollDlg(false)} />}
+      {schedDlg !== null && <SchedDlg text={schedDlg} onSave={saveSched} onClose={() => setSchedDlg(null)} />}
+      {schedList && (
+        <div className="scrim" onClick={() => setSchedList(false)}>
+          <div className="dlg schedlist" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <h3><Icon n="timer" /> {t('scheduled')}</h3>
+            {sched.map((s) => (
+              <div key={s.id} className="sched-it">
+                <div className="sched-b"><p dir="auto">{s.body}</p><small className="muted">{fmtWhen(new Date(s.send_at))}</small></div>
+                <button className="icon" onClick={() => sendSchedNow(s)} aria-label={t('sendNow')} title={t('sendNow')}><Icon n="send" size={20} /></button>
+                <button className="icon danger" onClick={() => unSched(s)} aria-label={t('del')} title={t('del')}><Icon n="trash" size={20} /></button>
+              </div>
+            ))}
+            <div className="row end"><button className="btn ghost" onClick={() => setSchedList(false)}>{t('done')}</button></div>
+          </div>
+        </div>
+      )}
       {viewer && (
         <div className="viewer" onClick={() => setViewer('')}>
           <img src={viewer} alt="" />
