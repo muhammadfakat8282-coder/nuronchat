@@ -169,6 +169,8 @@ Tip: with session_replication_role = replica, ON DELETE CASCADE does not run (it
 Buttons: no text selection / iOS callout, touch-action manipulation (End call showed 'Copy' instead of pressing); .callv too.
 Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.github.io), workflow BASE=/.
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
+Dec 21: owner said finished, tested work may be pushed to GitHub straight away (no need to ask each time);
+Supabase changes (migrations etc.) still need the owner's OK first.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
 
 Delete contact: Contacts list rows slide (SwipeRow) or long press -> Delete; hidden on this device only (src/contacts.ts,
