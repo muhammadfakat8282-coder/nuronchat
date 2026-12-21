@@ -97,7 +97,10 @@ h3 { font-size: 14px; color: var(--acc); margin: 22px 4px 8px; font-weight: 600 
 .side-c { flex: 1; min-height: 0; display: flex; flex-direction: column }
 .side-c > * { flex: 1; min-height: 0 }
 .list { background: var(--side); display: flex; flex-direction: column; height: 100%; position: relative; overflow: hidden }
-.pane { height: 100%; overflow: hidden; background: var(--wall) }
+.pane { position: relative; height: 100%; overflow: hidden; background: var(--wall) }
+.keepchat { height: 100% }
+.keepchat.off { visibility: hidden; animation: none !important }
+.pane-over { position: absolute; inset: 0; z-index: 2 }
 @media (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr) }
   .app .pane { display: none }

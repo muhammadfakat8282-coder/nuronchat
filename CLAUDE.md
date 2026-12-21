@@ -174,6 +174,8 @@ Testing tip: phone OTP is limited to one code per number per minute, so reuse si
 Delete contact: Contacts list rows slide (SwipeRow) or long press -> Delete; hidden on this device only (src/contacts.ts,
 localStorage nuronchat:hidden), the chat stays; opening the person again brings them back; cleared on logout.
 Confirm dialogs: the red button text was red on red (.danger !important); .btn.danger:not(.ghost) is white now.
+Chat info: the chat stays mounted (.keepchat.off, visibility hidden) under its info page (.pane-over), so back is
+instant with the same scroll spot and no refetch (it used to remount and reload the messages).
 
 Android (Dec 21): owner built it with PWABuilder (same as Lingobars/Khat), package com.nuronchat.app; upload key SHA-256
 in public/.well-known/assetlinks.json. When it goes on Google Play, add the Play app-signing SHA-256 there too.
