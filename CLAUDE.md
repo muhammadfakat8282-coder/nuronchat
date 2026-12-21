@@ -182,6 +182,8 @@ Contact email (owner's choice, Dec 21): nuronix@my.com = CONTACT in ui.tsx, show
 Chat opens at once: src/msgcache.ts keeps the last 40 messages of 30 recent chats in localStorage nuronchat:msgs, shown
 while the server page loads (then replaced; pending kept). cleared_at and the first page are fetched in parallel
 (refetch from after the cut if the page held cleared messages). Dropped on delete chat, cleared on logout/delete account.
+Video call swap (WhatsApp): tap my small window = my camera big, the other side small (.local.big / .remote.small,
+same <video> elements so nothing restarts); tap the small one again = back. Only while both pictures are on.
 
 Android (Dec 21): owner built it with PWABuilder (same as Lingobars/Khat), package com.nuronchat.app; upload key SHA-256
 in public/.well-known/assetlinks.json. When it goes on Google Play, add the Play app-signing SHA-256 there too.

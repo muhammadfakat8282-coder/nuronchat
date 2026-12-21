@@ -3,10 +3,10 @@ import { accept, decline, flipCam, hangUp, toggleCam, toggleMute, useCall } from
 import { t, useLang } from '../i18n'
 import { Avatar, Icon, toast } from '../ui'
 
-const Vid = ({ s, muted, className }: { s?: MediaStream; muted?: boolean; className: string }) => {
+const Vid = ({ s, muted, className, onClick }: { s?: MediaStream; muted?: boolean; className: string; onClick?: () => void }) => {
   const ref = useRef<HTMLVideoElement>(null)
   useEffect(() => { const v = ref.current; if (v && v.srcObject !== (s || null)) { v.srcObject = s || null; v.play().catch(() => {}) } })
-  return <video ref={ref} className={className} autoPlay playsInline muted={muted} />
+  return <video ref={ref} className={className} autoPlay playsInline muted={muted} onClick={onClick} />
 }
 
 const clock = (ms: number) => { const n = Math.floor(ms / 1000); const h = Math.floor(n / 3600); const mm = String(Math.floor(n / 60) % 60).padStart(h ? 2 : 1, '0'); return `${h ? h + ':' : ''}${mm}:${String(n % 60).padStart(2, '0')}` }
@@ -17,11 +17,14 @@ export const CallScreen = () => {
   const c = useCall()
   const [, tick] = useState(0)
   const [small, setSmall] = useState(false)
+  const [swap, setSwap] = useState(false)
   useEffect(() => { if (c?.phase !== 'live') return; const id = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(id) }, [c?.phase])
-  useEffect(() => { if (!c) setSmall(false) }, [c])
+  useEffect(() => { if (!c) { setSmall(false); setSwap(false) } }, [c])
   if (!c) return null
 
   const remoteVideo = c.video && !c.peerCamOff && !!c.remote?.getVideoTracks().length && c.phase === 'live'
+  // Tap the small window to swap: my camera big, the other side small (WhatsApp). Only while both pictures are on.
+  const swapped = swap && remoteVideo && !c.camOff
   const status = c.phase === 'ended' ? (c.end === 'ended' ? t('callEnded') : callEnd(c.end))
     : c.phase === 'live' ? clock(Date.now() - (c.since || Date.now()))
     : c.phase === 'connecting' ? t('connecting')
@@ -43,7 +46,7 @@ export const CallScreen = () => {
   return (
     <div className={`callv${remoteVideo ? ' has-video' : ''}`} role="dialog" aria-modal="true" aria-label={c.peer.name}>
       {/* Audio always plays from this element; for video calls it also shows the picture. */}
-      <Vid s={c.remote} className={`remote${remoteVideo ? '' : ' hide'}`} />
+      <Vid s={c.remote} className={`remote${remoteVideo ? '' : ' hide'}${swapped ? ' small' : ''}`} onClick={swapped ? () => setSwap(false) : undefined} />
       {!remoteVideo && (
         <div className="call-who">
           <Avatar name={c.peer.name} url={c.peer.avatar} id={c.peer.id} size={120} />
@@ -58,7 +61,7 @@ export const CallScreen = () => {
         </div>
         <span />
       </div>
-      {c.video && c.local && <Vid s={c.local} muted className={`local${c.front ? ' mirror' : ''}${c.camOff ? ' hide' : ''}`} />}
+      {c.video && c.local && <Vid s={c.local} muted className={`local${c.front ? ' mirror' : ''}${c.camOff ? ' hide' : ''}${swapped ? ' big' : ''}`} onClick={remoteVideo && !swapped ? () => setSwap(true) : undefined} />}
       <div className="call-btns">
         {c.dir === 'in' && c.phase === 'ringing' ? (
           <>
