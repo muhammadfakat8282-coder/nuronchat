@@ -10,7 +10,7 @@ import { clearHidden, hideContact, showContact, useHidden } from '../contacts'
 import { PinSetup } from './Lock'
 import { WALLS, getWall, setWall, setWallPhoto, wallDim, setWallDim, type Wall } from '../wall'
 import { handle, loadMe, mediaUrl, sb, seenOk, setBlock, setPhotoVis, TTLS, ttlKey, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
-import { Avatar, Confirm, fmtSize, Header, Icon, MuteSheet, SwipeRow, toast } from '../ui'
+import { Avatar, Confirm, CONTACT, fmtSize, Header, Icon, MuteSheet, SwipeRow, toast } from '../ui'
 import { ProfileForm } from './Auth'
 import { chatName } from './ChatList'
 
@@ -496,6 +496,9 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
           </button>
           {push === 'denied' && <p className="muted small pad-x">{t('notifBlocked')}</p>}
           {push === 'ios' && <p className="muted small pad-x">{t('notifIos')}</p>}
+        </div>
+        <div className="card">
+          <a className="item" href={`mailto:${CONTACT}`}><Icon n="mail" /> <span style={{ flex: 1 }}>{t('contactUs')}</span><small className="muted" dir="ltr">{CONTACT}</small></a>
         </div>
         <div className="card">
           <button className="item danger" onClick={() => setAsk(true)}><Icon n="logout" /> {t('logout')}</button>

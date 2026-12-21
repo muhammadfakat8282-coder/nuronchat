@@ -7,7 +7,7 @@ import { Crop } from './Crop'
 if (new URLSearchParams(location.search).has('phone')) localStorage.setItem('nuronchat:phone', '1')
 const PHONE = localStorage.getItem('nuronchat:phone') === '1'
 import { configured, avatarFields, loadMe, sb, uploadAvatar, USERNAME, type Profile } from '../sb'
-import { Avatar, Icon, Logo } from '../ui'
+import { Avatar, CONTACT, Icon, Logo } from '../ui'
 
 const cleanUser = (v: string) => v.replace(/[^A-Za-z0-9_@]/g, '').toLowerCase()
 
@@ -80,6 +80,7 @@ export const Login = () => {
       <Langs />
       {!configured && <p className="note">{t('noConfig')}</p>}
       <button className="btn big" disabled={!configured} onClick={() => setStep('email')}>{t('start')}</button>
+      <a className="hero-mail" href={`mailto:${CONTACT}`}>{t('contactUs')}: <span dir="ltr">{CONTACT}</span></a>
     </main>
   )
 

@@ -55,8 +55,12 @@ const P = {
   text: 'M5 7V4h14v3M12 4v16M9 20h6',
   undo: 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 010 11H11',
   rotate: 'M20 12a8 8 0 11-2.3-5.7M20 4v5h-5',
+  mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
   info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5h.01',
 }
+/** Where people can write to the Nuronchat team. */
+export const CONTACT = 'nuronix@my.com'
+
 export type IconName = keyof typeof P
 
 export const Icon = ({ n, size = 22 }: { n: IconName; size?: number }) => (
