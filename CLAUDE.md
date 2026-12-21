@@ -184,6 +184,9 @@ while the server page loads (then replaced; pending kept). cleared_at and the fi
 (refetch from after the cut if the page held cleared messages). Dropped on delete chat, cleared on logout/delete account.
 Video call swap (WhatsApp): tap my small window = my camera big, the other side small (.local.big / .remote.small,
 same <video> elements so nothing restarts); tap the small one again = back. Only while both pictures are on.
+Played mic (0030): messages.played_at, set only by mark_played(m) (security definer, a member who is not the sender,
+voice or round video, not in 1:1 when my read receipts are off); guard_message_update allows played_at only with the
+nuronchat.played setting. UI: Mic in Chat.tsx (mine grey -> blue when played, theirs green until I play it).
 
 Android (Dec 21): owner built it with PWABuilder (same as Lingobars/Khat), package com.nuronchat.app; upload key SHA-256
 in public/.well-known/assetlinks.json. When it goes on Google Play, add the Play app-signing SHA-256 there too.

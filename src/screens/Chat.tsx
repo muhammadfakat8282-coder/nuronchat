@@ -158,7 +158,19 @@ const voiceBlob = (path: string) => {
   return p
 }
 
-const Voice = ({ m }: { m: Message }) => {
+/** Tell the server a voice note / round video from someone else was played (the sender's mic turns blue). */
+const playedSent = new Set<string>()
+const markPlayed = (m: Message, mine: boolean) => {
+  if (mine || m.played_at || m.pending || playedSent.has(m.id)) return
+  playedSent.add(m.id)
+  sb.rpc('mark_played', { m: m.id }).then(({ error }) => { if (error) playedSent.delete(m.id) })
+}
+/** WhatsApp's mic: mine = grey until played, then blue; theirs = coloured until I play it. */
+const Mic = ({ m, mine }: { m: Message; mine: boolean }) => (mine || !m.played_at) && !m.pending
+  ? <span className={`vmic${m.played_at ? ' played' : mine ? '' : ' new'}`} aria-label={m.played_at ? 'played' : undefined}><Icon n="mic" size={13} /></span>
+  : null
+
+const Voice = ({ m, mine }: { m: Message; mine: boolean }) => {
   const [src, setSrc] = useState(m.localUrl || '')
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -228,9 +240,9 @@ const Voice = ({ m }: { m: Message }) => {
         {bars.map((b, i) => <i key={i} className={dur && (i + 0.5) / bars.length <= pos / dur ? 'on' : ''} style={{ height: `${Math.max(12, b * 100)}%` }} />)}
         {(on || pos > 0 || drag) && dur > 0 && <b className="vdot" style={{ left: `${Math.min(100, (pos / dur) * 100)}%` }} />}
       </div>
-      <small>{fmtDur(on || pos ? pos : dur)}</small>
+      <small>{fmtDur(on || pos ? pos : dur)}<Mic m={m} mine={mine} /></small>
       {(on || pos > 0) && <button className="vrate" onClick={faster} aria-label="speed">{rate}×</button>}
-      {src && <audio ref={a} src={src} preload="auto" onPlay={() => setOn(true)} onPause={() => setOn(false)}
+      {src && <audio ref={a} src={src} preload="auto" onPlay={() => { setOn(true); markPlayed(m, mine) }} onPause={() => setOn(false)}
         onEnded={() => { setOn(false); setPos(0) }} onTimeUpdate={(e) => { if (!drag) setPos(e.currentTarget.currentTime) }}
         onLoadedMetadata={(e) => { const el = e.currentTarget; if (pos > 0 && Math.abs(el.currentTime - pos) > 0.3) el.currentTime = pos }} />}
     </div>
@@ -293,7 +305,7 @@ const Video = ({ m, onPlay }: { m: Message; onPlay: (src: string) => void }) => 
 }
 
 /** Round video message: a circle that plays with sound on a tap (tap again to pause), with a ring for progress. */
-const RoundVid = ({ m }: { m: Message }) => {
+const RoundVid = ({ m, mine }: { m: Message; mine: boolean }) => {
   const [poster, setPoster] = useState(m.localThumb || '')
   const [src, setSrc] = useState(m.localUrl || '')
   const box = useRef<HTMLButtonElement>(null)
@@ -327,12 +339,12 @@ const RoundVid = ({ m }: { m: Message }) => {
   return (
     <button ref={box} className={`rvid${on ? ' on' : ''}`} onClick={toggle} disabled={!src} aria-label={t('roundVideo')}>
       {src && <video ref={v} src={src} poster={poster || undefined} playsInline preload="metadata"
-        onPlay={() => setOn(true)} onPause={() => setOn(false)} onEnded={(e) => { setOn(false); setPos(0); e.currentTarget.currentTime = 0 }}
+        onPlay={() => { setOn(true); markPlayed(m, mine) }} onPause={() => setOn(false)} onEnded={(e) => { setOn(false); setPos(0); e.currentTarget.currentTime = 0 }}
         onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)} />}
       {!src && poster && <img src={poster} alt="" />}
       <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48.5" strokeDasharray={C} strokeDashoffset={C * (1 - (dur ? Math.min(1, pos / dur) : 0))} /></svg>
       {!on && <span className="vbig"><Icon n="play" size={26} /></span>}
-      <small className="vdur">{fmtDur(on || pos ? pos : dur)}</small>
+      <small className="vdur">{fmtDur(on || pos ? pos : dur)}<Mic m={m} mine={mine} /></small>
     </button>
   )
 }
@@ -1332,8 +1344,8 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
                       {m.view_once ? <OnceBox m={m} mine={mine} opened={!!opened[m.id]} onOpen={() => openOnce(m)} />
                         : (m.kind === 'image' || m.kind === 'file') && <Media m={m} onOpen={setViewer} />}
                       {m.kind === 'poll' && m.poll && <PollBox m={m} votes={votes[m.id] || {}} me={me.id} names={who} onVote={(o) => vote(m, o)} />}
-                      {m.kind === 'voice' && <Voice m={m} />}
-                      {m.kind === 'video' && (m.round ? <RoundVid m={m} /> : <Video m={m} onPlay={setMovie} />)}
+                      {m.kind === 'voice' && <Voice m={m} mine={mine} />}
+                      {m.kind === 'video' && (m.round ? <RoundVid m={m} mine={mine} /> : <Video m={m} onPlay={setMovie} />)}
                       {m.kind === 'location' && <Place body={m.body} />}
                       {m.kind === 'call' && (
                         <button className={`callmsg${m.body === 'ended' || m.body === 'group' ? '' : ' bad'}`} onClick={() => call(m.media_name === 'video')}>

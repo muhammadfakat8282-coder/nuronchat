@@ -267,6 +267,10 @@ button.item:disabled { opacity: .6 }
 .vwave.drag .vdot { transform: scale(1.35) }
 .rec-w { flex: 1; min-width: 0; height: 30px; color: var(--acc) }
 .voice small { color: var(--mut); font-size: 12.5px; min-width: 34px; font-variant-numeric: tabular-nums }
+.vmic { display: inline-flex; vertical-align: -2px; margin-inline-start: 3px; color: var(--mut) }
+.vmic.new { color: #22c55e }
+.vmic.played { color: var(--acc) }
+.vdur .vmic, .vdur .vmic.played, .vdur .vmic.new { color: inherit } .vdur .vmic.played { color: #7dd3fc } .vdur .vmic.new { color: #4ade80 }
 .rec { align-items: center; min-height: 44px }
 .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; animation: blink 1s infinite; flex: none }
 .rec-t { font-variant-numeric: tabular-nums; font-weight: 600 }
