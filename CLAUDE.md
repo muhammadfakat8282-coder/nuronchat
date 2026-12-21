@@ -171,5 +171,8 @@ Custom domain: chat.nuronix.tech (CNAME at Porkbun -> muhammadfakat8282-coder.gi
 Owner wants to approve each Supabase / GitHub action: do not add permission allow rules.
 Testing tip: phone OTP is limited to one code per number per minute, so reuse signed-in browser contexts.
 
+Android (Dec 21): owner built it with PWABuilder (same as Lingobars/Khat), package com.nuronchat.app; upload key SHA-256
+in public/.well-known/assetlinks.json. When it goes on Google Play, add the Play app-signing SHA-256 there too.
+The signing key stays with the owner (never in chat or the repo).
 Next: owner to choose. Ideas: Android package (PWABuilder), real SMS provider, GIFs (needs a key).
 Owner still to test push, voice and calls on a real iPhone/iPad.

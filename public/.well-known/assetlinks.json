@@ -4,7 +4,9 @@
     "target": {
       "namespace": "android_app",
       "package_name": "com.nuronchat.app",
-      "sha256_cert_fingerprints": []
+      "sha256_cert_fingerprints": [
+        "A0:B1:60:F6:6A:07:82:CA:C8:AE:05:C1:AC:DD:FC:C3:63:98:3C:26:6A:81:36:14:DD:D5:45:88:9C:31:78:B7"
+      ]
     }
   }
 ]
