@@ -7,6 +7,7 @@ import { chatName } from './ChatList'
 import { MsgMenu, type Action } from './MsgMenu'
 import { getDraft, setDraft as saveDraft } from '../drafts'
 import { cacheMsgs, cachedMsgs } from '../msgcache'
+import { nick } from '../nicks'
 import { audioMode, claim, isCurrent, release } from '../audio'
 import { RoundRec } from './Round'
 import { PhotoEdit } from './PhotoEdit'
@@ -1244,7 +1245,7 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     })
     return () => { live = false }
   }, [msgs, refs, pinned])
-  const who = (id: string | null) => (id === null ? t('deletedAccount') : id === me.id ? t('you') : byId.get(id)?.name || '…')
+  const who = (id: string | null) => (id === null ? t('deletedAccount') : id === me.id ? t('you') : nick(id) || byId.get(id)?.name || '…')
   const jump = (id: string) => {
     const el = document.getElementById(`m-${id}`)
     if (!el) { if (more) { setWant(id); older() } return }

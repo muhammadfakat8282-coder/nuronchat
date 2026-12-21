@@ -1,3 +1,4 @@
+import { nick } from '../nicks'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fmtTime, t, useLang } from '../i18n'
 import { handle, sb, shrink, type Profile } from '../sb'
@@ -51,7 +52,7 @@ export const useStatuses = (me: Profile) => {
 }
 export type Statuses = ReturnType<typeof useStatuses>
 
-const nameOf = (p: P | null) => (p ? p.name || handle(p) : '')
+const nameOf = (p: P | null) => (p ? nick(p.id) || p.name || handle(p) : '')
 
 /** A ring around the avatar: colored while something is unseen. */
 const Ring = ({ p, on, size = 52 }: { p: P; on: boolean; size?: number }) => (

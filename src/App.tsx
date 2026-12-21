@@ -1,3 +1,4 @@
+import { loadNicks, useNicks } from './nicks'
 import { useEffect, useRef, useState } from 'react'
 import { LockScreen } from './screens/Lock'
 import { watchCalls } from './call'
@@ -37,6 +38,8 @@ type View = { k: 'none' } | { k: 'chat'; id: string; at?: string } | { k: 'info'
 const Main = ({ me }: { me: Profile }) => {
   useLang()
   const { chats, reload } = useChats(me.id)
+  useNicks() // re-render names when I rename someone
+  useEffect(() => { loadNicks() }, [me.id])
   const st = useStatuses(me)
   const [view, setView] = useState<View>({ k: 'none' })
   const [tab, setTab] = useState<Tab>('chats')

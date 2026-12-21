@@ -892,3 +892,8 @@ mark { background: color-mix(in srgb, var(--acc) 30%, transparent); color: inher
 .pe-txt input[type=range] { width: 110px; accent-color: #fff }
 .pe-bg { width: 32px; height: 32px; border-radius: 8px; border: 2px solid #fff; color: #fff; font-weight: 700 }
 .pe-bg.on { background: #fff; color: #000 }
+/* Saved contact name (only I see it) */
+.nick-h { display: inline-flex; align-items: center; gap: 4px; justify-content: center }
+.nick-b { width: 32px; height: 32px; color: var(--mut) }
+.nick-in { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font-size: 16px; margin-bottom: 6px }
+.nick-in:focus { outline: 2px solid var(--acc); outline-offset: -1px }

@@ -1,3 +1,4 @@
+import { nick } from './nicks'
 // Voice and video calls, one-to-one over WebRTC.
 // A row in `calls` rings the other person (realtime here, push when the app is closed). The two phones then
 // exchange connection details on the private broadcast channel "call:<id>":
@@ -245,7 +246,7 @@ const ringIn = async (r: Row) => {
   if (cur && cur.id === r.id) return
   if ((cur && cur.phase !== 'ended') || inGroupCall()) { sb.from('calls').update({ state: 'busy' }).eq('id', r.id).eq('state', 'ringing').then(); return }
   const { data: p } = await sb.from('profiles').select('id, name, phone, avatar_url').eq('id', r.caller).single()
-  const peer: Peer = { id: r.caller, name: p?.name || (p?.phone ? '+' + p.phone : '…'), avatar: p?.avatar_url ?? null }
+  const peer: Peer = { id: r.caller, name: nick(r.caller) || p?.name || (p?.phone ? '+' + p.phone : '…'), avatar: p?.avatar_url ?? null }
   logged = false
   set({ id: r.id, chat: r.chat_id, peer, video: r.video, dir: 'in', phase: 'ringing', muted: false, camOff: false, peerCamOff: false, front: true })
   ring('in')

@@ -7,6 +7,7 @@ import { getTheme, setTheme } from '../theme'
 import { bioAvailable, clearLock, disableBio, enableBio, getLock, setAfter, useLockCfg } from '../lock'
 import { clearDrafts } from '../drafts'
 import { clearMsgCache, dropMsgs } from '../msgcache'
+import { clearNicks, nick, setNick } from '../nicks'
 import { clearHidden, hideContact, showContact, useHidden } from '../contacts'
 import { PinSetup } from './Lock'
 import { WALLS, getWall, setWall, setWallPhoto, wallDim, setWallDim, type Wall } from '../wall'
@@ -57,7 +58,7 @@ const Lookup = ({ onFound, focus = false }: { onFound: (p: Found) => void | Prom
 const Person = ({ p, right, onClick }: { p: { id: string; name: string; avatar_url: string | null; phone?: string | null; username?: string | null }; right?: React.ReactNode; onClick?: () => void }) => (
   <div className={`person${onClick ? ' tap' : ''}`} onClick={onClick}>
     <Avatar name={p.name || handle(p)} url={p.avatar_url} id={p.id} size={44} showOnline />
-    <div className="chat-m"><b className="ell">{p.name || handle(p)}</b>{handle(p) && <small className="muted" dir="ltr">{handle(p)}</small>}</div>
+    <div className="chat-m"><b className="ell">{nick(p.id) || p.name || handle(p)}</b>{handle(p) && <small className="muted" dir="ltr">{handle(p)}</small>}</div>
     {right}
   </div>
 )
@@ -90,7 +91,7 @@ export const NewChat = ({ chats, onBack, onOpen, onGroup }: { chats: ChatRow[]; 
             end={[{ k: 'del', label: t('del'), icon: 'trash', color: 'var(--sw-red)', run: () => setAskDel(p) }]}
             onTap={() => open(p)} onLong={() => { setSwiped(null); setAskDel(p) }} className="person tap sw">
             <Avatar name={p.name || handle(p)} url={p.avatar_url} id={p.id} size={44} showOnline />
-            <div className="chat-m"><b className="ell">{p.name || handle(p)}</b>{handle(p) && <small className="muted" dir="ltr">{handle(p)}</small>}</div>
+            <div className="chat-m"><b className="ell">{nick(p.id) || p.name || handle(p)}</b>{handle(p) && <small className="muted" dir="ltr">{handle(p)}</small>}</div>
           </SwipeRow>
         ))}
       </div>
@@ -162,6 +163,40 @@ export const NewChannel = ({ onBack, onOpen }: { onBack: () => void; onOpen: (id
           <textarea id="cabout" dir="auto" rows={3} value={about} maxLength={300} onChange={(e) => setAbout(e.target.value)} /></label>
       </div>
     </section>
+  )
+}
+
+/** The name I save someone under (only I see it), with their own name under it when it differs. */
+const SavedName = ({ me, id, own, tag = 'h2' }: { me: string; id: string; own: string; tag?: 'h2' | 'h3' }) => {
+  const saved = nick(id)
+  const [edit, setEdit] = useState(false)
+  const [v, setV] = useState('')
+  const [busy, setBusy] = useState(false)
+  const H = tag
+  const save = async () => {
+    setBusy(true)
+    try { await setNick(me, id, v); setEdit(false) } catch { toast(t('error')) }
+    setBusy(false)
+  }
+  return (
+    <>
+      <H className="nick-h">{saved || own}<button className="icon nick-b" onClick={() => { setV(saved || own); setEdit(true) }} aria-label={t('editName')}><Icon n="edit" size={18} /></button></H>
+      {saved && own && saved !== own && <small className="muted" dir="auto">~ {own}</small>}
+      {edit && (
+        <div className="scrim" onClick={() => setEdit(false)}>
+          <form className="dlg" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); save() }}>
+            <p><b>{t('editName')}</b></p>
+            <input id="nick" className="nick-in" dir="auto" value={v} maxLength={64} autoFocus onChange={(e) => setV(e.target.value)} placeholder={own} />
+            <p className="muted small">{t('editNameHint', { name: own })}</p>
+            <div className="row end">
+              {saved && <button type="button" className="btn ghost" disabled={busy} onClick={() => { setV(''); setNick(me, id, '').then(() => setEdit(false), () => toast(t('error'))) }}>{t('resetName')}</button>}
+              <button type="button" className="btn ghost" onClick={() => setEdit(false)}>{t('cancel')}</button>
+              <button className="btn" disabled={busy}>{t('save')}</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -271,7 +306,9 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
               <Avatar name={name} url={chat.is_group ? chat.avatar_url : peerPic} id={chat.is_group ? chat.id : peer?.id ?? chat.peer_id} size={104} group={chat.is_group} />
             </button>
           )}
-          {admin ? <input className="title-in" value={title} maxLength={64} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} aria-label={t('groupName')} /> : <h2>{name}</h2>}
+          {admin ? <input className="title-in" value={title} maxLength={64} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} aria-label={t('groupName')} />
+            : !chat.is_group && (peer?.id ?? chat.peer_id) ? <SavedName me={me.id} id={(peer?.id ?? chat.peer_id)!} own={peer?.name || chat.peer_name || (chat.peer_phone ? `+${chat.peer_phone}` : '')} />
+            : <h2>{name}</h2>}
           <p className="muted">
             {chat.is_group ? t(chat.channel ? 'subscribers' : 'members', { n: members.length }) : peerOn ? <span className="acc">{t('online')}</span> : peer && seenOk(peer) ? fmtSeen(new Date(peer.last_seen)) : ''}
           </p>
@@ -349,7 +386,7 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
               </>
             )}
             {members.map((m) => (
-              <Person key={m.user_id} onClick={m.user_id === me.id ? undefined : () => setPerson(m.profiles)} p={{ ...m.profiles, name: m.user_id === me.id ? `${m.profiles.name} (${t('you')})` : m.profiles.name }}
+              <Person key={m.user_id} onClick={m.user_id === me.id ? undefined : () => setPerson(m.profiles)} p={{ ...m.profiles, name: m.user_id === me.id ? `${m.profiles.name} (${t('you')})` : nick(m.user_id) || m.profiles.name }}
                 right={<>
                   {m.role !== 'member' && <small className="acc">{t(m.role as 'owner' | 'admin')}</small>}
                   {mine?.role === 'owner' && m.user_id !== me.id && (
@@ -424,7 +461,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
       const { error } = await sb.rpc('delete_my_account')
       if (error) throw error
       localStorage.removeItem('nuronchat:urls')
-      clearLock(); clearDrafts(); clearHidden(); clearMsgCache()
+      clearLock(); clearDrafts(); clearHidden(); clearMsgCache(); clearNicks()
       await sb.auth.signOut({ scope: 'local' })
     } catch { toast(t('error')) }
   }
@@ -509,7 +546,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
         <p className="muted center small">Nuronchat · Nuronix</p>
       </div>
       {del && <Confirm text={t('deleteAccountConfirm')} ok={t('deleteForGood')} onOk={removeAccount} onClose={() => setDel(false)} />}
-      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); clearLock(); clearDrafts(); clearHidden(); clearMsgCache(); await sb.auth.signOut(); localStorage.removeItem('nuronchat:urls') }} onClose={() => setAsk(false)} />}
+      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); clearLock(); clearDrafts(); clearHidden(); clearMsgCache(); clearNicks(); await sb.auth.signOut(); localStorage.removeItem('nuronchat:urls') }} onClose={() => setAsk(false)} />}
     </section>
   )
 }
@@ -539,7 +576,7 @@ export const ProfileSheet = ({ p, me, onClose, onOpen }: { p: Profile; me: Profi
     <div className="scrim" onClick={onClose}>
       <div className="dlg join" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <button className="avbtn" onClick={() => p.avatar_url && setBig(true)} aria-label={t('photo')}><Avatar name={p.name || handle(p)} url={p.avatar_url} id={p.id} size={96} /></button>
-        <h3>{p.name || handle(p)}</h3>
+        {p.id !== me.id ? <SavedName me={me.id} id={p.id} own={p.name || handle(p)} tag="h3" /> : <h3>{p.name || handle(p)}</h3>}
         <p className="muted">{on ? <span className="acc">{t('online')}</span> : seenOk(p) ? fmtSeen(new Date(p.last_seen)) : ''}</p>
         {p.username && <p dir="ltr">@{p.username}</p>}
         {p.phone && <p dir="ltr">+{p.phone}</p>}

@@ -1,3 +1,4 @@
+import { nick } from '../nicks'
 import { useCallback, useEffect, useState } from 'react'
 import { startCall } from '../call'
 import { fmtShort, t, useLang } from '../i18n'
@@ -33,7 +34,7 @@ export const Calls = ({ me, onOpen }: { me: Profile; onOpen: (chat: string) => v
   }, [me.id, load])
 
   const again = async (r: Row, peer: P, video: boolean) => {
-    const err = await startCall(r.chat_id, { id: peer.id, name: peer.name || handle(peer), avatar: peer.avatar_url }, video)
+    const err = await startCall(r.chat_id, { id: peer.id, name: nick(peer.id) || peer.name || handle(peer), avatar: peer.avatar_url }, video)
     if (err) toast(t(err === 'denied' ? 'camDenied' : err === 'busy' ? 'inCall' : 'callFailed'))
   }
 
@@ -54,7 +55,7 @@ export const Calls = ({ me, onOpen }: { me: Profile; onOpen: (chat: string) => v
           const peer = out ? r.b : r.a
           if (!peer) return null
           const missed = !r.answered_at
-          const name = peer.name || handle(peer)
+          const name = nick(peer.id) || peer.name || handle(peer)
           const what = out ? (missed ? t('callNoAnswer') : t(r.video ? 'vcallOut' : 'callOut')) : (missed ? t(r.state === 'declined' ? 'callDeclined' : 'callMissed') : t(r.video ? 'vcallIn' : 'callIn'))
           return (
             <div key={r.id} className="chat call-row">

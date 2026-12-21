@@ -1,3 +1,4 @@
+import { nick } from '../nicks'
 import { useEffect, useRef, useState } from 'react'
 import { acceptGroup, declineGroup, gFlipCam, gToggleCam, gToggleMute, leaveGroup, useGCall, type Member } from '../gcall'
 import { t, useLang } from '../i18n'
@@ -18,7 +19,7 @@ const Tile = ({ p, video, me, front }: { p: Member; video: boolean; me?: boolean
     <div className={`gt${p.state === 'connecting' ? ' wait' : ''}`}>
       <Vid s={p.stream} muted={me} className={`${showVideo ? '' : 'hide'}${me && front ? ' mirror' : ''}`} />
       {!showVideo && <Avatar name={p.name} url={p.avatar} id={p.id} size={72} />}
-      <span className="gt-n">{p.muted && <Icon n="micOff" size={14} />}<b className="ell">{me ? t('you') : p.name}</b></span>
+      <span className="gt-n">{p.muted && <Icon n="micOff" size={14} />}<b className="ell">{me ? t('you') : nick(p.id) || p.name}</b></span>
     </div>
   )
 }
