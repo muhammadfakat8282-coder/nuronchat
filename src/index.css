@@ -259,6 +259,13 @@ button.item:disabled { opacity: .6 }
 .voice { display: flex; align-items: center; gap: 10px; width: 260px; max-width: 100%; padding: 2px 0 }
 .vplay { width: 40px; height: 40px; border-radius: 50%; background: var(--acc); color: var(--acc-ink); display: grid; place-items: center; flex: none }
 .vplay .ic { fill: currentColor }
+.vload { position: relative; background: color-mix(in srgb, var(--acc) 18%, transparent); color: var(--acc) }
+.vload .ic { fill: none; position: relative }
+.vload > svg:not(.ic) { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg) }
+.vload circle { fill: none; stroke-width: 3; stroke-linecap: round }
+.vload .fg { stroke: var(--acc); transition: stroke-dasharray .2s linear }
+.vload.busy > svg:not(.ic) { animation: vspin 1s linear infinite }
+@keyframes vspin { from { transform: rotate(-90deg) } to { transform: rotate(270deg) } }
 .vwave { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; justify-content: space-between; gap: 1px; cursor: pointer; touch-action: none }
 .vwave i { flex: 0 1 3px; min-width: 1px; border-radius: 2px; background: color-mix(in srgb, var(--mut) 55%, transparent); transition: background .15s }
 .vwave i.on { background: var(--acc) }

@@ -187,6 +187,9 @@ same <video> elements so nothing restarts); tap the small one again = back. Only
 Played mic (0030): messages.played_at, set only by mark_played(m) (security definer, a member who is not the sender,
 voice or round video, not in 1:1 when my read receipts are off); guard_message_update allows played_at only with the
 nuronchat.played setting. UI: Mic in Chat.tsx (mine grey -> blue when played, theirs green until I play it).
+Voice download ring: voiceBlob reads the body stream and reports progress (voiceProg listeners); while loading the play
+button is a ring (.vload; fills by content-length, spins as .busy when unknown; class .spin is taken by the page spinner);
+on failure an arrow button retries.
 
 Android (Dec 21): owner built it with PWABuilder (same as Lingobars/Khat), package com.nuronchat.app; upload key SHA-256
 in public/.well-known/assetlinks.json. When it goes on Google Play, add the Play app-signing SHA-256 there too.

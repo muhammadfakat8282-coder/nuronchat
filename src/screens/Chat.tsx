@@ -148,10 +148,27 @@ let speed = Number(localStorage.getItem('nuronchat:rate')) || 1
 /** Voice notes are small, so the whole file is fetched once it scrolls near and played from memory: no range
  *  requests, and the first tap plays at once (iPhone often stayed silent on the first try with a streamed file). */
 const voiceBlobs = new Map<string, Promise<string>>()
+// Download progress per file (0..1, -1 = size unknown), for the ring around the play button.
+const voiceProg = new Map<string, Set<(x: number) => void>>()
+const tellProg = (path: string, x: number) => voiceProg.get(path)?.forEach((f) => f(x))
+const readAll = async (r: Response, path: string) => {
+  const total = Number(r.headers.get('content-length')) || 0
+  if (!r.body) return r.blob()
+  const rd = r.body.getReader(), parts: Uint8Array[] = []
+  let got = 0
+  tellProg(path, total ? 0 : -1)
+  for (;;) {
+    const { done, value } = await rd.read()
+    if (done) break
+    parts.push(value); got += value.length
+    if (total) tellProg(path, Math.min(1, got / total))
+  }
+  return new Blob(parts as BlobPart[], { type: r.headers.get('content-type') || '' })
+}
 const voiceBlob = (path: string) => {
   let p = voiceBlobs.get(path)
   if (!p) {
-    p = mediaUrl(path).then((u) => fetch(u)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.blob() }).then((b) => URL.createObjectURL(b))
+    p = mediaUrl(path).then((u) => fetch(u)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return readAll(r, path) }).then((b) => URL.createObjectURL(b))
     p.catch(() => voiceBlobs.delete(path))
     voiceBlobs.set(path, p)
   }
@@ -173,20 +190,27 @@ const Mic = ({ m, mine }: { m: Message; mine: boolean }) => (mine || !m.played_a
 const Voice = ({ m, mine }: { m: Message; mine: boolean }) => {
   const [src, setSrc] = useState(m.localUrl || '')
   const box = useRef<HTMLDivElement>(null)
+  const [prog, setProg] = useState(-1)
+  const [fail, setFail] = useState(false)
+  const [retry, setRetry] = useState(0)
   useEffect(() => {
     if (m.localUrl || !m.media_path) return
     const path = m.media_path
     let off = false
     const el = box.current
+    const onProg = (x: number) => { if (!off) setProg(x) }
+    const set = voiceProg.get(path) || new Set()
+    set.add(onProg); voiceProg.set(path, set)
     const io = new IntersectionObserver((es) => {
       if (!es.some((e) => e.isIntersecting)) return
       io.disconnect()
+      setFail(false)
       voiceBlob(path).then((u) => { if (!off) setSrc(u) })
-        .catch(() => mediaUrl(path).then((u) => { if (!off) setSrc(u) }).catch(() => {}))
+        .catch(() => mediaUrl(path).then((u) => { if (!off) setSrc(u) }).catch(() => { if (!off) setFail(true) }))
     }, { rootMargin: '600px 0px' })
     if (el) io.observe(el)
-    return () => { off = true; io.disconnect() }
-  }, [m.media_path, m.localUrl])
+    return () => { off = true; io.disconnect(); set.delete(onProg) }
+  }, [m.media_path, m.localUrl, retry])
   const a = useRef<HTMLAudioElement>(null)
   // A removed audio element can keep playing: stop it when the bubble goes (chat closed, message deleted).
   useEffect(() => { const el = a.current; return () => release(el) }, [src])
@@ -235,7 +259,15 @@ const Voice = ({ m, mine }: { m: Message; mine: boolean }) => {
   const up = (e: React.PointerEvent<HTMLDivElement>) => { if (drag) { e.stopPropagation(); setDrag(false) } }
   return (
     <div className="voice" ref={box}>
-      <button className="vplay" onClick={toggle} disabled={!src} aria-label={on ? 'pause' : 'play'}><Icon n={on ? 'pause' : 'play'} /></button>
+      {src ? <button className="vplay" onClick={toggle} aria-label={on ? 'pause' : 'play'}><Icon n={on ? 'pause' : 'play'} /></button>
+        : fail ? <button className="vplay vload" onClick={() => setRetry((x) => x + 1)} aria-label={t('error')}><Icon n="dl" /></button>
+        : (
+          // Downloading: a ring like WhatsApp (fills with the progress; spins when the size is unknown).
+          <span className={`vplay vload${prog < 0 ? ' busy' : ''}`} role="progressbar" aria-valuenow={prog < 0 ? undefined : Math.round(prog * 100)}>
+            <svg viewBox="0 0 40 40" aria-hidden="true"><circle className="fg" cx="20" cy="20" r="18" pathLength={100} strokeDasharray={`${prog < 0 ? 28 : Math.max(4, prog * 100)} 100`} /></svg>
+            <Icon n="dl" size={18} />
+          </span>
+        )}
       <div className={`vwave${drag ? ' drag' : ''}`} dir="ltr" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} role="slider" aria-valuemin={0} aria-valuemax={Math.round(dur)} aria-valuenow={Math.round(pos)}>
         {bars.map((b, i) => <i key={i} className={dur && (i + 0.5) / bars.length <= pos / dur ? 'on' : ''} style={{ height: `${Math.max(12, b * 100)}%` }} />)}
         {(on || pos > 0 || drag) && dur > 0 && <b className="vdot" style={{ left: `${Math.min(100, (pos / dur) * 100)}%` }} />}
