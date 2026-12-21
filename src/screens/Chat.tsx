@@ -171,7 +171,13 @@ const voiceBlob = (path: string) => {
     p = mediaUrl(path).then((u) => fetch(u)).then((r) => { if (!r.ok) throw new Error(String(r.status)); return readAll(r, path) }).then((b) => URL.createObjectURL(b))
     p.catch(() => voiceBlobs.delete(path))
     voiceBlobs.set(path, p)
-  }
+    // Keep at most 25 notes in memory (iPhone drops a web app that holds too much while it is in the background).
+    while (voiceBlobs.size > 25) {
+      const [old, q] = voiceBlobs.entries().next().value!
+      voiceBlobs.delete(old)
+      q.then((u) => setTimeout(() => URL.revokeObjectURL(u), 60000), () => {})
+    }
+  } else { voiceBlobs.delete(path); voiceBlobs.set(path, p) }
   return p
 }
 
@@ -275,6 +281,7 @@ const Voice = ({ m, mine }: { m: Message; mine: boolean }) => {
       <small>{fmtDur(on || pos ? pos : dur)}<Mic m={m} mine={mine} /></small>
       {(on || pos > 0) && <button className="vrate" onClick={faster} aria-label="speed">{rate}×</button>}
       {src && <audio ref={a} src={src} preload="auto" onPlay={() => { setOn(true); markPlayed(m, mine) }} onPause={() => setOn(false)}
+        onError={() => { if (src.startsWith('blob:') && m.media_path && retry < 2) { voiceBlobs.delete(m.media_path); setSrc(''); setRetry((x) => x + 1) } }}
         onEnded={() => { setOn(false); setPos(0) }} onTimeUpdate={(e) => { if (!drag) setPos(e.currentTarget.currentTime) }}
         onLoadedMetadata={(e) => { const el = e.currentTarget; if (pos > 0 && Math.abs(el.currentTime - pos) > 0.3) el.currentTime = pos }} />}
     </div>
@@ -571,6 +578,14 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   const [msgs, setMsgs] = useState<Message[]>([])
   const msgsRef = useRef(msgs)
   msgsRef.current = msgs
+  // Files I sent live in memory as blob links: let them go when the chat closes (the server copy is used next time).
+  useEffect(() => () => {
+    for (const x of msgsRef.current) {
+      if (x.pending) continue
+      if (x.localUrl?.startsWith('blob:')) URL.revokeObjectURL(x.localUrl)
+      if (x.localThumb?.startsWith('blob:')) URL.revokeObjectURL(x.localThumb)
+    }
+  }, [chat.id])
   const [members, setMembers] = useState<Member[]>([])
   const [more, setMore] = useState(true)
   const [loading, setLoading] = useState(true)

@@ -192,6 +192,9 @@ nuronchat.played setting. UI: Mic in Chat.tsx (mine grey -> blue when played, th
 Voice download ring: voiceBlob reads the body stream and reports progress (voiceProg listeners); while loading the play
 button is a ring (.vload; fills by content-length, spins as .busy when unknown; class .spin is taken by the page spinner);
 on failure an arrow button retries.
+Blank page on return (owner, iPhone, Dec 21: empty white page with an empty address bar after switching apps): likely iOS
+dropping the web app's page for memory. Now voice blobs are an LRU of 25 (older revoked after 60 s; a bubble whose blob
+went re-fetches on audio error, max 2), and my sent files' blob links are revoked when the chat closes. Not confirmed yet.
 
 Android (Dec 21): owner built it with PWABuilder (same as Lingobars/Khat), package com.nuronchat.app; upload key SHA-256
 in public/.well-known/assetlinks.json. When it goes on Google Play, add the Play app-signing SHA-256 there too.
