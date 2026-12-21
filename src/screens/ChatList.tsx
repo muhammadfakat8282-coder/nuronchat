@@ -1,3 +1,4 @@
+import { dropMsgs } from '../msgcache'
 import { callText } from '../call'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fmtShort, t, useLang } from '../i18n'
@@ -92,6 +93,7 @@ export const ChatList = ({ me, chats: server, active, onOpen, onNew, onGroup, on
   }
   const delChat = async (c: ChatRow) => {
     setOver((o) => ({ ...o, [c.id]: { ...o[c.id], gone: true } as Partial<ChatRow> }))
+    dropMsgs(c.id)
     const { error } = await sb.from('chat_members').update({ cleared_at: new Date().toISOString() }).eq('chat_id', c.id).eq('user_id', me.id)
     if (error) { toast(t('error')); setOver((o) => { const n = { ...o }; delete n[c.id]; return n }) }
   }

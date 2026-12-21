@@ -179,6 +179,9 @@ instant with the same scroll spot and no refetch (it used to remount and reload 
 Info page photo: until chat_members loads, use chat.peer_avatar / peer_id / my_role from the chat list (it flashed a letter first).
 Contact email (owner's choice, Dec 21): nuronix@my.com = CONTACT in ui.tsx, shown on the landing page and in Settings
 ('Contact us', mailto). The site had no other personal details of the owner.
+Chat opens at once: src/msgcache.ts keeps the last 40 messages of 30 recent chats in localStorage nuronchat:msgs, shown
+while the server page loads (then replaced; pending kept). cleared_at and the first page are fetched in parallel
+(refetch from after the cut if the page held cleared messages). Dropped on delete chat, cleared on logout/delete account.
 
 Android (Dec 21): owner built it with PWABuilder (same as Lingobars/Khat), package com.nuronchat.app; upload key SHA-256
 in public/.well-known/assetlinks.json. When it goes on Google Play, add the Play app-signing SHA-256 there too.

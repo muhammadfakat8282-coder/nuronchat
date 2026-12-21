@@ -6,6 +6,7 @@ import { callText, startCall } from '../call'
 import { chatName } from './ChatList'
 import { MsgMenu, type Action } from './MsgMenu'
 import { getDraft, setDraft as saveDraft } from '../drafts'
+import { cacheMsgs, cachedMsgs } from '../msgcache'
 import { audioMode, claim, isCurrent, release } from '../audio'
 import { RoundRec } from './Round'
 import { PhotoEdit } from './PhotoEdit'
@@ -600,21 +601,31 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
   // Load members and the latest page, then follow changes live.
   useEffect(() => {
     let live = true
-    setMsgs([]); setPinned(null); setRefs(new Map()); setReacts({}); setVotes({}); setOpened({}); asked.current = new Set(); setWant(null); setMore(true); setLoading(true); setReply(null); setEditing(null); setTypers({}); stick.current = true
+    const cached = cachedMsgs(chat.id)
+    setMsgs(cached || []); setPinned(null); setRefs(new Map()); setReacts({}); setVotes({}); setOpened({}); asked.current = new Set(); setWant(null); setMore(true); setLoading(true); setReply(null); setEditing(null); setTypers({}); stick.current = true
     const loadMembers = () => sb.from('chat_members').select('user_id, role, last_read_at, profiles(*)').eq('chat_id', chat.id)
       .then(({ data }) => { if (live && data) setMembers(data as unknown as Member[]) })
     loadMembers()
     sb.from('chats').select('pinned, ttl').eq('id', chat.id).single().then(({ data }) => { if (live) { setPinned(data?.pinned ?? null); setTtl(data?.ttl ?? null) } })
-    // Messages from before I deleted the chat stay hidden.
-    sb.from('chat_members').select('cleared_at').eq('chat_id', chat.id).eq('user_id', me.id).maybeSingle()
-      .then(({ data: mine }) => {
-        cleared.current = mine?.cleared_at || '1970-01-01T00:00:00Z'
-        return sb.from('messages').select('*').eq('chat_id', chat.id).gt('created_at', cleared.current).order('created_at', { ascending: false }).limit(PAGE)
-      })
-      .then(({ data }) => {
-        if (!live) return
-        setMsgs((data || []).reverse() as Message[]); setMore((data || []).length === PAGE); setLoading(false)
-      })
+    // Messages from before I deleted the chat stay hidden. Both asked at once (not one after the other).
+    Promise.all([
+      sb.from('chat_members').select('cleared_at').eq('chat_id', chat.id).eq('user_id', me.id).maybeSingle(),
+      sb.from('messages').select('*').eq('chat_id', chat.id).order('created_at', { ascending: false }).limit(PAGE),
+    ]).then(async ([{ data: mine }, first]) => {
+      cleared.current = mine?.cleared_at || '1970-01-01T00:00:00Z'
+      let data = (first.data || []) as Message[]
+      const full = data.length === PAGE
+      data = data.filter((x) => x.created_at > cleared.current)
+      // The page may have held cleared messages: fill it from after the cut.
+      if (full && data.length < PAGE) {
+        const r = await sb.from('messages').select('*').eq('chat_id', chat.id).gt('created_at', cleared.current).order('created_at', { ascending: false }).limit(PAGE)
+        data = (r.data || []) as Message[]
+      }
+      if (!live) return
+      const page = data.reverse()
+      setMsgs((xs) => [...page, ...xs.filter((x) => (x.pending || x.failed) && !page.some((y) => y.id === x.id))])
+      setMore(data.length === PAGE); setLoading(false)
+    })
     const f = `chat_id=eq.${chat.id}`
     const ch = sb.channel(`chat:${chat.id}`, { config: { broadcast: { self: false } } })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: f }, ({ new: m }) => {
@@ -660,6 +671,9 @@ export const Chat = ({ me, chat, chats, at, onOpen, onBack, onInfo }: { me: Prof
     addEventListener('online', catchUp)
     return () => { live = false; sb.removeChannel(ch); chan.current = null; document.removeEventListener('visibilitychange', catchUp); removeEventListener('online', catchUp) }
   }, [chat.id, me.id])
+
+  // Keep the latest messages on this device so the chat opens at once next time.
+  useEffect(() => { if (!loading) cacheMsgs(chat.id, msgs) }, [msgs, loading, chat.id])
 
   // Forget typists after 5 s of silence.
   useEffect(() => {

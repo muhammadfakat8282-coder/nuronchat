@@ -6,6 +6,7 @@ import { Crop } from './Crop'
 import { getTheme, setTheme } from '../theme'
 import { bioAvailable, clearLock, disableBio, enableBio, getLock, setAfter, useLockCfg } from '../lock'
 import { clearDrafts } from '../drafts'
+import { clearMsgCache, dropMsgs } from '../msgcache'
 import { clearHidden, hideContact, showContact, useHidden } from '../contacts'
 import { PinSetup } from './Lock'
 import { WALLS, getWall, setWall, setWallPhoto, wallDim, setWallDim, type Wall } from '../wall'
@@ -236,6 +237,7 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
   const kick = async (uid: string) => { await sb.from('chat_members').delete().eq('chat_id', chat.id).eq('user_id', uid); load() }
   const [askClear, setAskClear] = useState(false)
   const clear = async () => {
+    dropMsgs(chat.id)
     const { error } = await sb.from('chat_members').update({ cleared_at: new Date().toISOString() }).eq('chat_id', chat.id).eq('user_id', me.id)
     if (error) return toast(t('error'))
     onLeft()
@@ -422,7 +424,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
       const { error } = await sb.rpc('delete_my_account')
       if (error) throw error
       localStorage.removeItem('nuronchat:urls')
-      clearLock(); clearDrafts(); clearHidden()
+      clearLock(); clearDrafts(); clearHidden(); clearMsgCache()
       await sb.auth.signOut({ scope: 'local' })
     } catch { toast(t('error')) }
   }
@@ -507,7 +509,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
         <p className="muted center small">Nuronchat · Nuronix</p>
       </div>
       {del && <Confirm text={t('deleteAccountConfirm')} ok={t('deleteForGood')} onOk={removeAccount} onClose={() => setDel(false)} />}
-      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); clearLock(); clearDrafts(); clearHidden(); await sb.auth.signOut(); localStorage.removeItem('nuronchat:urls') }} onClose={() => setAsk(false)} />}
+      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); clearLock(); clearDrafts(); clearHidden(); clearMsgCache(); await sb.auth.signOut(); localStorage.removeItem('nuronchat:urls') }} onClose={() => setAsk(false)} />}
     </section>
   )
 }
