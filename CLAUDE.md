@@ -176,6 +176,7 @@ localStorage nuronchat:hidden), the chat stays; opening the person again brings 
 Confirm dialogs: the red button text was red on red (.danger !important); .btn.danger:not(.ghost) is white now.
 Chat info: the chat stays mounted (.keepchat.off, visibility hidden) under its info page (.pane-over), so back is
 instant with the same scroll spot and no refetch (it used to remount and reload the messages).
+Info page photo: until chat_members loads, use chat.peer_avatar / peer_id / my_role from the chat list (it flashed a letter first).
 
 Android (Dec 21): owner built it with PWABuilder (same as Lingobars/Khat), package com.nuronchat.app; upload key SHA-256
 in public/.well-known/assetlinks.json. When it goes on Google Play, add the Play app-signing SHA-256 there too.

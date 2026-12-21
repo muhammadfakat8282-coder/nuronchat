@@ -201,9 +201,12 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
     .then(({ data }) => data && setMembers(data as unknown as Member[]))
   useEffect(() => { load() }, [chat.id])
   const mine = members.find((m) => m.user_id === me.id)
-  const admin = chat.is_group && (mine?.role === 'owner' || mine?.role === 'admin')
+  const role = mine?.role ?? chat.my_role
+  const admin = chat.is_group && (role === 'owner' || role === 'admin')
   const peer = chat.is_group ? null : members.find((m) => m.user_id !== me.id)?.profiles
-  const peerOn = useOnline(peer?.id)
+  // Until the members load, use what the chat list already has (no letter -> photo flash).
+  const peerPic = peer ? peer.avatar_url : chat.peer_avatar
+  const peerOn = useOnline(peer?.id ?? chat.peer_id)
   const isBlocked = useBlocked(peer?.id)
   const [askBlock, setAskBlock] = useState(false)
   const block = (on: boolean) => peer && setBlock(peer.id, on).catch(() => toast(t('error')))
@@ -262,8 +265,8 @@ export const Info = ({ me, chat, chats, onBack, onLeft, onMessage, onOpen }: { m
             </label>
             {raw && <Crop file={raw} onDone={photo} onCancel={() => setRaw(null)} />}
           </>) : (
-            <button className="avbtn" onClick={() => { const u = chat.is_group ? chat.avatar_url : peer?.avatar_url; if (u) setBig(u) }} aria-label={t('photo')}>
-              <Avatar name={name} url={chat.is_group ? chat.avatar_url : peer?.avatar_url} id={chat.is_group ? chat.id : peer?.id} size={104} group={chat.is_group} />
+            <button className="avbtn" onClick={() => { const u = chat.is_group ? chat.avatar_url : peerPic; if (u) setBig(u) }} aria-label={t('photo')}>
+              <Avatar name={name} url={chat.is_group ? chat.avatar_url : peerPic} id={chat.is_group ? chat.id : peer?.id ?? chat.peer_id} size={104} group={chat.is_group} />
             </button>
           )}
           {admin ? <input className="title-in" value={title} maxLength={64} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} aria-label={t('groupName')} /> : <h2>{name}</h2>}
