@@ -6,10 +6,11 @@ import { Crop } from './Crop'
 import { getTheme, setTheme } from '../theme'
 import { bioAvailable, clearLock, disableBio, enableBio, getLock, setAfter, useLockCfg } from '../lock'
 import { clearDrafts } from '../drafts'
+import { clearHidden, hideContact, showContact, useHidden } from '../contacts'
 import { PinSetup } from './Lock'
 import { WALLS, getWall, setWall, setWallPhoto, wallDim, setWallDim, type Wall } from '../wall'
 import { handle, loadMe, mediaUrl, sb, seenOk, setBlock, setPhotoVis, TTLS, ttlKey, uploadAvatar, useBlocked, useOnline, type ChatRow, type Member, type Message, type Profile } from '../sb'
-import { Avatar, Confirm, fmtSize, Header, Icon, MuteSheet, toast } from '../ui'
+import { Avatar, Confirm, fmtSize, Header, Icon, MuteSheet, SwipeRow, toast } from '../ui'
 import { ProfileForm } from './Auth'
 import { chatName } from './ChatList'
 
@@ -66,12 +67,16 @@ const known = (chats: ChatRow[]): Found[] =>
 
 export const NewChat = ({ chats, onBack, onOpen, onGroup }: { chats: ChatRow[]; onBack?: () => void; onOpen: (id: string) => void; onGroup?: () => void }) => {
   useLang()
+  const hidden = useHidden()
+  const [swiped, setSwiped] = useState<string | null>(null)
+  const [askDel, setAskDel] = useState<Found | null>(null)
   const open = async (p: Found) => {
     const { data, error } = await sb.rpc('open_direct', { other: p.id })
     if (error) return toast(t('error'))
+    showContact(p.id)
     onOpen(data as string)
   }
-  const ppl = known(chats)
+  const ppl = known(chats).filter((p) => !hidden.includes(p.id))
   return (
     <section className="panel">
       <Header title={onBack ? t('newChat') : t('contacts')} onBack={onBack} />
@@ -79,8 +84,16 @@ export const NewChat = ({ chats, onBack, onOpen, onGroup }: { chats: ChatRow[]; 
         <Lookup onFound={open} focus={!!onBack && matchMedia('(pointer:fine)').matches} />
         {onGroup && <button className="person tap newgroup" onClick={onGroup}><span className="ng-i"><Icon n="group" /></span><b>{t('newGroup')}</b></button>}
         {ppl.length > 0 && <h3>{t('people')}</h3>}
-        {ppl.map((p) => <Person key={p.id} p={p} onClick={() => open(p)} />)}
+        {ppl.map((p) => (
+          <SwipeRow key={p.id} k={p.id} start={[]} open={swiped === p.id ? 'end' : null} onOpen={(side) => setSwiped(side ? p.id : null)}
+            end={[{ k: 'del', label: t('del'), icon: 'trash', color: 'var(--sw-red)', run: () => setAskDel(p) }]}
+            onTap={() => open(p)} onLong={() => { setSwiped(null); setAskDel(p) }} className="person tap sw">
+            <Avatar name={p.name || handle(p)} url={p.avatar_url} id={p.id} size={44} showOnline />
+            <div className="chat-m"><b className="ell">{p.name || handle(p)}</b>{handle(p) && <small className="muted" dir="ltr">{handle(p)}</small>}</div>
+          </SwipeRow>
+        ))}
       </div>
+      {askDel && <Confirm text={t('delContactConfirm', { name: askDel.name || handle(askDel) })} ok={t('del')} onOk={() => { hideContact(askDel.id); setAskDel(null); toast(t('contactDeleted')) }} onClose={() => setAskDel(null)} />}
     </section>
   )
 }
@@ -90,7 +103,8 @@ export const NewGroup = ({ chats, onBack, onOpen }: { chats: ChatRow[]; onBack: 
   const [title, setTitle] = useState('')
   const [picked, setPicked] = useState<Found[]>([])
   const [busy, setBusy] = useState(false)
-  const ppl = [...picked, ...known(chats).filter((p) => !picked.some((x) => x.id === p.id))]
+  const hidden = useHidden()
+  const ppl = [...picked, ...known(chats).filter((p) => !hidden.includes(p.id) && !picked.some((x) => x.id === p.id))]
   const toggle = (p: Found) => setPicked((xs) => (xs.some((x) => x.id === p.id) ? xs.filter((x) => x.id !== p.id) : [...xs, p]))
   const create = async () => {
     if (!title.trim() || busy) return
@@ -405,7 +419,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
       const { error } = await sb.rpc('delete_my_account')
       if (error) throw error
       localStorage.removeItem('nuronchat:urls')
-      clearLock(); clearDrafts()
+      clearLock(); clearDrafts(); clearHidden()
       await sb.auth.signOut({ scope: 'local' })
     } catch { toast(t('error')) }
   }
@@ -487,7 +501,7 @@ export const Settings = ({ me, onBack }: { me: Profile; onBack?: () => void }) =
         <p className="muted center small">Nuronchat · Nuronix</p>
       </div>
       {del && <Confirm text={t('deleteAccountConfirm')} ok={t('deleteForGood')} onOk={removeAccount} onClose={() => setDel(false)} />}
-      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); clearLock(); clearDrafts(); await sb.auth.signOut(); localStorage.removeItem('nuronchat:urls') }} onClose={() => setAsk(false)} />}
+      {ask && <Confirm text={t('logoutConfirm')} ok={t('logout')} onOk={async () => { await disablePush(true); clearLock(); clearDrafts(); clearHidden(); await sb.auth.signOut(); localStorage.removeItem('nuronchat:urls') }} onClose={() => setAsk(false)} />}
     </section>
   )
 }
