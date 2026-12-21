@@ -195,6 +195,11 @@ on failure an arrow button retries.
 Blank page on return (owner, iPhone, Dec 21: empty white page with an empty address bar after switching apps): likely iOS
 dropping the web app's page for memory. Now voice blobs are an LRU of 25 (older revoked after 60 s; a bubble whose blob
 went re-fetches on audio error, max 2), and my sent files' blob links are revoked when the chat closes. Not confirmed yet.
+Contact names (0031): table contact_names (owner_id, contact_id, name; own rows only). src/nicks.ts loads them (App) and
+keeps a copy in localStorage nuronchat:nicks; nick(id) is used by chatName, Chat who(), Person rows, Calls, Status,
+incoming call, group call tiles, group member list. SavedName (People.tsx) = pencil next to the name on a 1:1 info page
+and in a member's profile sheet; '~ own name' under it; 'Use their name' removes it. Push notifications still show the
+sender's own name (server side). Cleared on logout.
 
 Android (Dec 21): owner built it with PWABuilder (same as Lingobars/Khat), package com.nuronchat.app; upload key SHA-256
 in public/.well-known/assetlinks.json. When it goes on Google Play, add the Play app-signing SHA-256 there too.
